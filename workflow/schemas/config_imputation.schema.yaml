@@ -56,6 +56,7 @@ properties:
       snp_hwe: {type: number}
       chunk_length: {type: integer}
       pre_maf: {type: number}
+      min_stats_samples: {type: integer, minimum: 0}
       post_maf: {type: number}
       post_r2: {type: number}
       impute_format: {type: string}
