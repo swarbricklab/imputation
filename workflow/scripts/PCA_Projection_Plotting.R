@@ -73,9 +73,6 @@ data_score_temp <- data_score %>%
 message("Data score:")
 print(head(data_score_temp))
 
-colnames(onekg_score_temp)
-colnames(data_score_temp)
-
 scores <- rbind(onekg_score_temp, data_score_temp)
 print(head(as.data.frame(scores)))
 
@@ -84,7 +81,12 @@ scores <- left_join(scores, data_anc %>% select(IID, Provided_Ancestry))
 print(head(scores))
 
 ##### Calculate Medoids and Assign Clusters #####
-pam_res <- pam(scores[,2:11], 6)
+# Cluster on the 10 principal components only. NB: positional `scores[,2:11]`
+# wrongly included the IID (character) column and dropped PC10; R 3.6 tolerated
+# the stray character column but R >= 4 clusters on noise, collapsing every
+# sample to the largest (EUR) cluster. Select the PC columns explicitly.
+pc_cols <- paste0("PC", 1:10)
+pam_res <- pam(scores[, pc_cols], 6)
 
 ##### Assign Ancestries to Individuals #####
 scores$Cluster <- factor(pam_res$clustering)
@@ -100,7 +102,6 @@ print(conversion_key)
 
 scores <- left_join(scores, conversion_key)
 
-scores$combined_assignment <- ifelse(is.na(scores$SuperPop), scores$Assignment, scores$SuperPop)
 scores$combined_assignment <- ifelse(is.na(scores$SuperPop), scores$Assignment, scores$SuperPop)
 scores$Changed <- ifelse(is.na(scores$Provided_Ancestry), "Matched", ifelse(scores$Provided_Ancestry == scores$Assignment, "Matched", paste0("Unmatched-",scores$Provided_Ancestry,"->",scores$Assignment)))
 

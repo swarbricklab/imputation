@@ -9,7 +9,7 @@ module=imputation
 
 if [[ "$(hostname)" == *"nci"* ]]; then
     echo "Running on NCI"
-    global_profile="--profile modules/$module/profiles/global/nci_a56"
+    global_profile="--profile modules/$module/profiles/global/nci"
     workflow_profile="--workflow-profile modules/$module/profiles/workflow "
     module load singularity
     mkdir -p logs/joblogs
@@ -19,6 +19,14 @@ else
     echo "WARNING: Running without global profile"
     echo "See https://github.com/swarbricklab/snakemake_config/blob/main/README.md"
     global_profile=""
+fi
+
+# Preflight: verify references, tools and inputs are present before submitting
+# jobs. Set SKIP_PREFLIGHT=1 to bypass.
+if [[ -z "${SKIP_PREFLIGHT:-}" ]]; then
+    modules/$module/prep.sh --what check --configfile config/$module/config_imputation.yaml
+else
+    echo "SKIP_PREFLIGHT set -- skipping the dependency preflight."
 fi
 
 snakemake $global_profile $workflow_profile \

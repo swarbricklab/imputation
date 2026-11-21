@@ -1,9 +1,21 @@
 
+containers:
+  plink:               docker://ghcr.io/swarbricklab/imputation-plink:20260928
+  crossmap:            docker://ghcr.io/swarbricklab/imputation-crossmap:20260928
+  bcftools:            docker://ghcr.io/swarbricklab/imputation-bcftools:20260928
+  het:                 docker://ghcr.io/swarbricklab/imputation-het:20260928
+  vcftools:            docker://ghcr.io/swarbricklab/imputation-vcftools:20260928
+  eagle:               docker://ghcr.io/swarbricklab/imputation-eagle:20260928
+  r:                   docker://ghcr.io/swarbricklab/imputation-r:20260928
+  plink_bcftools:      docker://ghcr.io/swarbricklab/imputation-plink-bcftools:2.00a3.7
+  genotypeharmonizer:  docker://ghcr.io/swarbricklab/imputation-genotypeharmonizer:1.4.23
+  minimac4:            docker://ghcr.io/swarbricklab/imputation-minimac4:1.0.2
+  bcftools_biocontainer: docker://quay.io/biocontainers/bcftools:1.21--h8b25389_0
+
 deps:
   input_vcf: data/snp/genotyping/donors.hg19.vcf.gz
   input_psam: data/snp/genotyping/donors.psam
   id_map: data/snp/genotyping/id_map.tsv
-  container: resources/imputation/SNP_imputation_1000g_hg38.sif
 
 outs:
   post_qc_plink: data/snp/plink_qc
@@ -20,3 +32,4 @@ params:
   king_cutoff: 0.0884          # 2nd-degree+ relatives are left out of the unrelated subset used for variant statistics
   king_table_cutoff: 0.0442    # 3rd-degree+ pairs appear in the .kin0 report
   king_duplicate_cutoff: 0.3   # same-donor threshold; rationale in README.md ("Related samples")
+  ld_prune: "50 5 0.5"         # plink2 --indep-pairwise window step r^2

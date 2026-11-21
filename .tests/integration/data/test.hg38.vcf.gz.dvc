@@ -1,0 +1,13 @@
+md5: b3eca93f9e40a30a2c4a97b14df871ab
+frozen: true
+deps:
+- path: test/results/test.hg38.vcf.gz
+  repo:
+    url: git@github.com:swarbricklab/genotyping.git
+    rev_lock: 4c11e73981ec902d1a1fd04974d283974b7c44da
+    rev: main
+outs:
+- md5: 697655abc98ca6e3f327e1bcef651800
+  size: 7221344
+  hash: md5
+  path: test.hg38.vcf.gz

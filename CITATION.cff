@@ -1,0 +1,111 @@
+# The Powell Lab / sceQTL-Gen legacy that much of this workflow is adapted from is
+# credited in the `references:` block below (and in the abstract), which is the
+# standard way to credit derived work. The Zenodo concept DOI is added under
+# `identifiers:` once the v1.0.0 GitHub release mints it.
+cff-version: 1.2.0
+message: "If you use this workflow, please cite it using the metadata below."
+version: "1.0.0"
+date-released: "2026-10-16"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.23405367"
+    description: "Concept DOI (resolves to the latest version)"
+title: "imputation: a genotype QC and 1000 Genomes imputation Snakemake workflow"
+abstract: >-
+  A Snakemake workflow that takes measured genotypes (VCF) and performs quality
+  control (sample filtering, a sex check, and ancestry checks against a 1000
+  Genomes reference) and imputation of missing variants against a 1000 Genomes reference
+  panel, followed by filtering to produce SNP profiles suitable for single-cell
+  demultiplexing with Demuxafy. Much of the pipeline is adapted directly from the
+  Powell Lab / sceQTL-Gen consortium imputation workflow (see references).
+type: software
+authors:
+  - given-names: John
+    family-names: Reeves
+    affiliation: "Garvan Institute of Medical Research"
+    alias: johnyaku
+    orcid: "https://orcid.org/0000-0001-7368-7489"
+  - given-names: James
+    family-names: Douglas
+    affiliation: "Garvan Institute of Medical Research"
+    alias: jd-garv
+    orcid: "https://orcid.org/0009-0004-2559-026X"
+  - given-names: Daniel
+    family-names: Roden
+    alias: dlroden
+    orcid: "https://orcid.org/0000-0003-2393-5805"
+  - given-names: Beata
+    family-names: Myler
+    affiliation: "Adelaide University"
+    alias: BeataKiedik
+    orcid: "https://orcid.org/0000-0001-8517-5253"
+  - given-names: Victor
+    family-names: Liu
+    affiliation: "Garvan Institute of Medical Research"
+    alias: VictorrLiu
+    orcid: "https://orcid.org/0009-0008-7628-7825"
+  - given-names: Alexander
+    family-names: Swarbrick
+    affiliation: "Garvan Institute of Medical Research"
+    orcid: "https://orcid.org/0000-0002-3051-5676"
+repository-code: "https://github.com/swarbricklab/imputation"
+url: "https://github.com/swarbricklab/imputation"
+license: MIT
+keywords:
+  - imputation
+  - "1000 Genomes"
+  - genotype QC
+  - plink
+  - Minimac4
+  - Eagle
+  - Snakemake
+  - VCF
+  - demultiplexing
+references:
+  - type: software
+    title: "sc-eQTLGen consortium WG1 genotype-QC + imputation pipeline (WG1-pipeline-QC)"
+    authors:
+      - given-names: Drew
+        family-names: Neavin
+        affiliation: "Powell Genomics Laboratory, Garvan Institute of Medical Research"
+    repository-code: "https://github.com/sc-eQTLgen-consortium/WG1-pipeline-QC"
+    url: "https://wg1-pipeline-qc.readthedocs.io/"
+    notes: >-
+      Upstream pipeline. This workflow's QC and imputation logic is adapted directly
+      from WG1 (see docs/UPSTREAM_DIFFERENCES.md). The Powell Lab's
+      powellgenomicslab/SNP_imputation_1000g_hg38 is a related sibling descendant.
+  - type: article
+    title: >-
+      Demuxafy: improvement in droplet assignment by integrating multiple
+      single-cell demultiplexing and doublet detection methods
+    authors:
+      - given-names: Drew
+        family-names: Neavin
+    year: 2024
+    journal: "Genome Biology"
+    volume: 25
+    doi: "10.1186/s13059-024-03224-8"
+    notes: "The downstream demultiplexing framework these SNP profiles feed."
+  - type: article
+    title: "The single-cell eQTLGen consortium"
+    authors:
+      - given-names: "Monique G. P."
+        family-names: "van der Wijst"
+    year: 2020
+    journal: "eLife"
+    volume: 9
+    doi: "10.7554/eLife.52155"
+    notes: "sceQTL-Gen consortium; the single-cell eQTL reference approach."
+  - type: article
+    title: "Federated single-cell QTL meta-analysis reveals novel disease mechanisms"
+    authors:
+      - given-names: Daniel
+        family-names: Kaptijn
+      - name: "the sc-eQTLGen consortium"
+    year: 2026
+    journal: "bioRxiv"
+    doi: "10.64898/2026.01.20.700519"
+    notes: >-
+      The main sc-eQTLGen consortium paper (bioRxiv preprint). The WG1 pipeline authors
+      (D. Neavin, A. Senabouth, J. Powell) asked that this be cited alongside the WG1
+      pipeline in any work using this adapted workflow.
