@@ -212,6 +212,14 @@ rule vcf_fixref_hg38:
 # evaluated from the genotypes at filter time, deliberately over all samples:
 # missingness measures probe quality, and every array is an independent
 # observation of it.
+# Small batches: with fewer than min_stats_samples unrelated samples in the
+# batch (including none), the HWE and MAF tests are skipped and only the
+# missingness filter is applied. Group statistics mean little at that size,
+# and "MAF > pre_maf" then mostly removes sites the few samples happen not to
+# vary at (in a single-sample batch, every homozygous site), leaving too few
+# measured sites to impute from. See the README ("Related samples") for the
+# reasoning behind the default of 50. The cost: a probe that only misbehaves
+# in a small batch is not caught there.
 # Caveat: a site whose only minor-allele carriers sit outside the unrelated
 # subset has subset MAF 0 and is dropped for everyone. Harmless while every
 # excluded sample is a same-donor duplicate, but a true relative pair would
@@ -248,42 +256,47 @@ rule filter_preimpute_vcf:
         maf=config["params"]["pre_maf"],
         missing=config["params"]["snp_missing_pct"],
         hwe=config["params"]["snp_hwe"],
+        min_stats=int(config["params"].get("min_stats_samples", 50)),
     # conda:
     #     "../envs/bcftools.yaml"
     shell:
         """
         export BCFTOOLS_PLUGINS="$CONDA_PREFIX/libexec/bcftools"
 
-        #Restrict the cohort-wide unrelated keep-list to this ancestry batch
+        #Restrict the cohort-wide unrelated keep-list to this ancestry batch.
+        #The list can be short or empty: KING keeps one array per donor
+        #cohort-wide, but ancestry is assigned per array, so a donor's kept
+        #array can sit in another batch
         bcftools query -l {input.vcf} >{output.batch_samples}
         awk 'NR==FNR {{keep[$1]; next}} ($1 in keep)' {input.unrelated} {output.batch_samples} >{output.stats_samples}
-        echo "$(wc -l <{output.stats_samples}) of $(wc -l <{output.batch_samples}) samples used for variant statistics" >{log}
+        n_stats=$(wc -l <{output.stats_samples})
+        echo "$n_stats of $(wc -l <{output.batch_samples}) samples available for variant statistics" >{log}
 
-        #The stats list can be empty: KING keeps one array per donor
-        #cohort-wide, but ancestry is assigned per array, so a donor's kept
-        #array can sit in another batch -- and a small batch can consist
-        #entirely of such left-out duplicates. Unguarded, that fails
-        #silently: bcftools only warns on an empty -S list, no HWE/MAF get
-        #computed, and the filter below drops every site, losing the whole
-        #batch from the final VCF. Fall back to all of the batch's samples,
-        #which are typically unrelated to each other (their kept partners
-        #are elsewhere), so nothing is double-counted
-        if [[ ! -s {output.stats_samples} ]]; then
-            echo "WARNING: no unrelated samples in this batch, using all samples for variant statistics" >>{log}
-            cp {output.batch_samples} {output.stats_samples}
+        if [[ "$n_stats" -ge {params.min_stats} ]]; then
+            #Add tags, computed over the unrelated subset only; the genotypes are
+            #then dropped (-G) because annotate below only reads the INFO column
+            bcftools view -S {output.stats_samples} {input.vcf} 2>>{log} \
+                | bcftools +fill-tags 2>>{log} \
+                | bcftools view -G -Oz -o {output.unrel_tagged_vcf} 2>>{log}
+            bcftools index {output.unrel_tagged_vcf} 2>>{log}
+
+            #Transfer the unrelated-subset statistics onto the all-samples VCF and
+            #filter non-HWE, poorly called and rare variants
+            source_cmd=(bcftools annotate -a {output.unrel_tagged_vcf} -c INFO/HWE,INFO/MAF {input.vcf})
+            keep_expr='INFO/HWE > {params.hwe} & F_MISSING < {params.missing} & MAF[0] > {params.maf}'
+        else
+            #Too few unrelated samples for group statistics: missingness only.
+            #Said loudly, because it changes which sites this batch keeps
+            echo "WARNING: fewer than {params.min_stats} unrelated samples in this batch; HWE and MAF filters skipped, missingness filter still applied" >>{log}
+            touch {output.unrel_tagged_vcf} {output.unrel_tagged_index}
+            source_cmd=(bcftools view {input.vcf})
+            keep_expr='F_MISSING < {params.missing}'
         fi
 
-        #Add tags, computed over the unrelated subset only; the genotypes are
-        #then dropped (-G) because annotate below only reads the INFO column
-        bcftools view -S {output.stats_samples} {input.vcf} 2>>{log} \
-            | bcftools +fill-tags 2>>{log} \
-            | bcftools view -G -Oz -o {output.unrel_tagged_vcf} 2>>{log}
-        bcftools index {output.unrel_tagged_vcf} 2>>{log}
-
-        #Transfer the unrelated-subset statistics onto the all-samples VCF, then
-        #filter rare and non-HWE variants and those with abnormal alleles and duplicates
-        bcftools annotate -a {output.unrel_tagged_vcf} -c INFO/HWE,INFO/MAF {input.vcf} 2>>{log} \
-            | bcftools filter -i 'INFO/HWE > {params.hwe} & F_MISSING < {params.missing} & MAF[0] > {params.maf}' \
+        #Apply the variant filter to all samples, then drop variants with
+        #abnormal alleles and duplicates
+        "${{source_cmd[@]}}" 2>>{log} \
+            | bcftools filter -i "$keep_expr" \
             | bcftools filter -e 'REF="N" | REF="I" | REF="D"' \
             | bcftools filter -e "ALT='.'" \
             | bcftools norm -d all \

@@ -105,7 +105,9 @@ paragraph).
 demultiplexing, so every array a donor has stays available. KING's keep-list is published as
 `unrelated_sample_ids.txt`; `filter_preimpute_vcf` computes HWE and MAF on that subset and
 applies the resulting variant filter to all samples (per-variant missingness is taken over all
-samples). WG1 has no relatedness step.
+samples). A batch with fewer than `min_stats_samples` unrelated samples (default 50) skips the
+HWE and MAF tests and gets the missingness filter only, so a small ancestry group keeps its
+measured sites. WG1 has no relatedness step.
 
 ### New outputs
 

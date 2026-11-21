@@ -344,6 +344,12 @@ rule final_pruning:  ### put in contingency for duplicated snps - remove from bo
 assert float(config["params"]["king_duplicate_cutoff"]) >= float(
     config["params"]["king_table_cutoff"]
 ), "king_duplicate_cutoff must be >= king_table_cutoff, or duplicate pairs are missing from the .kin0 report"
+# A pair at or above king_duplicate_cutoff is treated as one donor, so it must
+# also be thinned to one array in the unrelated subset; that needs
+# king_cutoff <= king_duplicate_cutoff
+assert float(config["params"]["king_cutoff"]) <= float(
+    config["params"]["king_duplicate_cutoff"]
+), "king_cutoff must be <= king_duplicate_cutoff, or arrays of one donor are both counted in the variant statistics"
 
 
 rule relatedness_check:
@@ -669,8 +675,10 @@ rule export_sample_metadata:
         raw_anc = df["Provided_Ancestry"]
         df["ancestry"] = raw_anc.map(ancestry_map)
         df["ancestry_id"] = raw_anc.map(ancestry_id_map)
+        # Blank for a code outside the five superpopulations, like the three
+        # mapped columns around it
         df["reference_superpopulation"] = raw_anc.where(
-            raw_anc.isin(ref_superpop_id_map), other=raw_anc
+            raw_anc.isin(ref_superpop_id_map)
         )
         df["reference_superpopulation_id"] = raw_anc.map(ref_superpop_id_map)
         # Samples at or above the duplicate kinship cutoff are the same donor
