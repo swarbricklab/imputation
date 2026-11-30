@@ -55,6 +55,28 @@ assign cells to donors in multiplexed 10x Chromium pools.
     group and genotyping call rate.
 - **Imputation**: imputed, filtered SNP profiles ready for Demuxafy.
 
+### QC reports
+
+Each workflow also writes a `qc/` folder inside its output folder:
+`<outs.post_qc_plink>/qc/` for the QC workflow and `<outs.results>/qc/` for the
+imputation workflow. Nothing in it is read by a later step, and no other output
+changes because of it.
+
+Files the tools already write are kept under `qc/<tool>/` with the tool's own
+names (`<group>` is an ancestry group):
+
+| Workflow | File | What it holds |
+|---|---|---|
+| QC | `plink2/sample_missingness.smiss` | Missing calls per array, before `--mind` |
+| QC | `plink2/indiv_missingness.mindrem.id` | The arrays `--mind` removed; plink2's header alone when it removed none |
+| QC | `plink/check_sex.sexcheck` | plink's sex check: the F statistic and the sex it infers per array |
+| QC | `plink2/final_subset_pruned_data_pcs.sscore`, `plink2/subset_pruned_1000g_pcs_projected.sscore` | Principal-component scores of the arrays and of the 1000 Genomes reference, which the ancestry assignment clusters |
+| QC | `plink2/relatedness_check.kin0`, `plink2/relatedness_check.king.cutoff.in.id`, `plink2/relatedness_check.king.cutoff.out.id` | KING's kinship table and the arrays it keeps in and leaves out of the unrelated subset (copies of the files in `relatedness/`) |
+| Imputation | `crossmap/<group>_crossmap_output.bed.unmap` | The probe sets CrossMap could not lift to GRCh38 |
+| Imputation | `genotypeharmonizer/<group>_snpLog.log.gz`, `genotypeharmonizer/<group>_idUpdates.txt.gz` | What GenotypeHarmonizer did to each probe set it excluded or swapped, and each id it replaced with the reference panel's |
+| Imputation | `vcftools/<group>_het.het`, `filter_het/<group>_het_failed.inds` | Heterozygosity per array, and the arrays more than 3 SD from their group's mean rate. With `het_remove_outliers: false` they are listed here and kept in the VCF |
+| Imputation | `minimac4/<group>.info.gz` | Minimac's per-site accuracy and frequency, its `.info` files joined over the chromosomes |
+
 ### Related samples
 
 No sample is removed by the sex, ancestry or relatedness checks.

@@ -366,10 +366,12 @@ rule het_filter:
         config["containers"]["bcftools"]
     params:
         # Whether to REMOVE heterozygosity-rate outliers (>±3 SD within ancestry).
-        # Default False: outliers are still computed and flagged (see `het` -> the
-        # report), but ALL samples are kept. Low heterozygosity is expected for
-        # tumour-derived genotypes (LOH), so dropping those samples discards good
-        # donors -- harmful for demultiplexing. Set het_remove_outliers: true to
+        # Default False: outliers are still computed and listed (rule `het`; the
+        # rates are kept in qc/vcftools/<group>_het.het and the outliers in
+        # qc/filter_het/<group>_het_failed.inds), but ALL samples are kept. Low
+        # heterozygosity is expected for tumour-derived genotypes (LOH), so
+        # dropping those samples discards good donors -- harmful for
+        # demultiplexing. Set het_remove_outliers: true to
         # restore the original sceQTL-Gen removing behaviour (blood/normal cohorts).
         remove_outliers=bool(config["params"].get("het_remove_outliers", False)),
     # conda:
