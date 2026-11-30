@@ -14,30 +14,13 @@ out_dir = Path(config["outs"]["results"])
 logs = Path(config["outs"]["logs"])
 imputation = out_dir
 
-chromosomes = [
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    9,
-    10,
-    11,
-    12,
-    13,
-    14,
-    15,
-    16,
-    17,
-    18,
-    19,
-    20,
-    21,
-    22,
-]
+# Autosomes to split, phase, impute and join: params.chromosomes, or 1 to 22
+# when the key is absent. The schema has already checked the value (integers
+# from 1 to 22, no repeats). int() turns a YAML 20.0, which JSON Schema counts
+# as an integer, into the 20 that the file names need. bcftools concat joins the
+# per-chromosome files in list order, so the list is sorted: [22, 20] and
+# [20, 22] then give the same run.
+chromosomes = sorted(int(c) for c in config["params"].get("chromosomes", range(1, 23)))
 
 psam = pd.read_csv(post_qc_plink / "post_qc.psam", sep="\t", dtype=str)
 ancestry_subsets = psam["Provided_Ancestry"].unique().tolist()
