@@ -65,7 +65,8 @@ het_pass <- subset(het, (HET_RATE > mean-3*sd) & (HET_RATE < mean+3*sd))
 ```
 
 We use the symmetric band and make removal opt-in via `het_remove_outliers` (**default
-`false`**: flag outliers in the report, keep all samples). Rationale: tumour-derived
+`false`**: list outliers in `qc/filter_het/<group>_het_failed.inds` beside the rates in
+`qc/vcftools/<group>_het.het`, keep all samples). Rationale: tumour-derived
 genotypes have low heterozygosity from LOH; dropping them discards good donors and harms
 demultiplexing. (The sibling Powell repo independently uses the symmetric band too.)
 
