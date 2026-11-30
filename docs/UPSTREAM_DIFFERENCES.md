@@ -147,7 +147,8 @@ demultiplexing):
 - **Configurable thresholds** (`pre_maf`, `post_maf`, `post_r2`, `snp_missing_pct`, `snp_hwe`,
   `chunk_length`, `het_remove_outliers`) vs hard-coded / interactive.
 - **Deterministic & unattended** — no interactive prompts; run-varying header metadata is
-  stripped, so reruns from identical inputs are byte-identical; `temp.vcf` is `temp()`.
+  stripped, so reruns from identical inputs are byte-identical; the final file is written in
+  one stream, with no uncompressed copy beside it.
 - **Portable execution** — Snakemake 7.32.4 (the `het_filter` param `remove` → `remove_outliers`,
   since `remove` is reserved); `nci` (PBS) + workflow profiles; runs as a submodule in a DVC
   super-project.

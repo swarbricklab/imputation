@@ -115,8 +115,6 @@ rule check_sex:
         fam=temp(out_dir / "check_sex/check_sex.fam"),
         sexcheck=temp(out_dir / "check_sex/check_sex.sexcheck"),
         sexcheck_tsv=temp(out_dir / "check_sex/check_sex.sexcheck.tsv"),
-        hh=temp(out_dir / "check_sex/check_sex.hh"),
-        no=temp(out_dir / "check_sex/check_sex.nosex"),
     log:
         logs / "plink/check_sex.log",
     container:
@@ -126,6 +124,11 @@ rule check_sex:
         out_pfx=lambda w, output: pfx(output.bed, ".bed"),
     # conda:
     #     "../envs/plink.yaml"
+    # PLINK writes check_sex.hh only when there are heterozygous haploid calls,
+    # and check_sex.nosex only when a sex is ambiguous, so neither can be a
+    # declared output. No rule reads them. Removing them after the check
+    # leaves the folder as it was when Snakemake deleted them as temporary
+    # outputs.
     shell:
         """
         plink2 --threads {threads} \
@@ -142,9 +145,9 @@ rule check_sex:
             --out {params.out_pfx}
         cat {params.out_pfx}.log >>{log}
         rm {params.out_pfx}.log
+        rm -f {params.out_pfx}.hh {params.out_pfx}.nosex
 
         awk '{{$1=$1}}1' OFS="\t" {output.sexcheck} >{output.sexcheck_tsv}
-        touch {output.no}
         """
 
 
