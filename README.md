@@ -185,6 +185,76 @@ recursively:
 git submodule update --init --recursive
 ```
 
+## Configuration
+
+Each workflow reads one YAML config, checked against
+`workflow/schemas/config_qc.schema.yaml` or
+`workflow/schemas/config_imputation.schema.yaml` when the workflow starts.
+`config/template_qc.yaml` and `config/template_imputation.yaml` describe every
+key. The imputation workflow sets a default for three optional keys, so a
+config without them runs as before:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `params.min_stats_samples` | `50` | Unrelated samples an ancestry batch needs before the HWE and MAF filters apply to it ([Related samples](#related-samples)) |
+| `params.het_remove_outliers` | `false` | Remove heterozygosity-rate outliers within an ancestry batch |
+| `params.chromosomes` | 1 to 22 | Autosomes to split by chromosome, phase and impute, as integers without repeats |
+
+A shorter `chromosomes` list makes a smaller run, for a test or a first look.
+Only the steps per chromosome follow the list, which are the split by
+chromosome, Eagle, Minimac4 and the join of each ancestry batch. The steps
+before the split still read every autosome, so each array's heterozygosity
+rate is computed as in a full run. chrX and chrY are not imputed. Their records
+are copied from `deps.input_vcf` whatever the list holds, so a run with
+`chromosomes: [20, 21, 22]` writes chr20, chr21 and chr22 and the same chrX and
+chrY records as a full run.
+
+Set `chromosomes` in a config file. Snakemake 7 reads a value given with
+`--config` as text, so `--config 'params={chromosomes: [21, 22]}'` stops at start
+with `'21' is not of type 'integer'`. A second `--configfile` flag replaces the
+first, so for a one-off list write it in a small file and give both files to one
+flag:
+
+```bash
+# chromosomes.yaml holds the line: params: {chromosomes: [20, 21, 22]}
+snakemake --snakefile modules/imputation/workflow/Snakefile_imputation \
+    --configfile config/imputation/config_imputation.yaml chromosomes.yaml
+```
+
+`run_imputation.sh` passes its own `--configfile` flag before the arguments it
+is given, so through the driver the flag names the config file again:
+`./modules/imputation/run_imputation.sh --configfile config/imputation/config_imputation.yaml chromosomes.yaml`.
+
+## Tests
+
+- `.tests/ci/` holds the placeholders for the data-free dry runs of
+  `.github/workflows/ci.yml`.
+- `.tests/integration/` holds the DVC-tracked fixture and its expected results.
+- `.tests/unit/` holds pytest tests of the scripts in `workflow/scripts/` and
+  of the config schema, with small made-up inputs in `.tests/unit/data/`. CI
+  runs them with `pytest -q .tests/unit`.
+
+`workflow/schemas/qc_columns.tsv` is the column dictionary of the workflows'
+QC tables, with one row per table and column. Its nine required columns may be
+followed by `definition` and `values`. `workflow/scripts/check_qc_tables.py`
+checks the dictionary, then checks that each table follows it:
+
+- The file is UTF-8 text, each line ends in a line feed alone, and the columns
+  are those of the dictionary, each named once.
+- The key columns come first, in key order, and no key is empty or written on
+  two rows.
+- An `int` key part is written as an integer, with no plus sign, space or
+  leading zero. The rows are sorted by the key, an `int` part as a number and
+  any other part in byte order.
+- In a symmetric pair of key columns named `<name>_1` and `<name>_2`, the `_1`
+  value sorts before the `_2` value or equals it.
+- No value is a word that pandas reads as missing, such as `NA`, `nan` or
+  `None`, except in a column whose name ends in `_raw`, which keeps a tool's own
+  value.
+- A `category` column whose `values` are listed holds one of them or nothing.
+
+The script's header describes each check.
+
 ## Status
 
 Public, citable (`CITATION.cff`), and reproducible from public inputs — ready for the

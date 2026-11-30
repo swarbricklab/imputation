@@ -2,3 +2,4 @@
 /.snakemake
 /logs/
 .dt/tmp/
+__pycache__/
