@@ -121,8 +121,19 @@ sys.exit(0 if (d.get("refs") or {}).get("impute") else 1)
 PY
     then
         echo "Liftover chain (imputation stage):"
-        local chain="resources/liftover/GRCh37_to_GRCh38.chain.gz"
-        [[ -s "$chain" ]] && ok "$chain" || bad "missing: $chain -- 'dvc pull $chain.dvc'"
+        # The chain refs.chain names, which CrossMap reads. A consumer can keep
+        # it anywhere; the module's own copy is
+        # resources/liftover/GRCh37_to_GRCh38.chain.gz.
+        local chain
+        chain="$(python3 - "$configfile" <<'PY'
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1])) or {}
+print((d.get("refs") or {}).get("chain") or "")
+PY
+)"
+        if [[ -z "$chain" ]]; then bad "refs.chain is not set in $configfile"
+        elif [[ -s "$chain" ]]; then ok "$chain"
+        else bad "missing or empty: $chain -- check refs.chain, or 'dvc pull resources/liftover/GRCh37_to_GRCh38.chain.gz.dvc' for the module's copy"; fi
         echo
     fi
 
