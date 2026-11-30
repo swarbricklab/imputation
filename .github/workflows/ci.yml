@@ -31,6 +31,7 @@ jobs:
             go-shfmt=3.14.1
             pandas
             jsonschema
+            pytest
           condarc: |
             channels:
               - conda-forge
@@ -62,3 +63,6 @@ jobs:
         run: |
           snakemake --lint --snakefile workflow/Snakefile_qc --configfile config/test_qc.yaml
           snakemake --lint --snakefile workflow/Snakefile_imputation --configfile config/test_imputation.yaml --default-resources java_mem=25 threads=1
+
+      - name: Unit tests (workflow/scripts and the config schema)
+        run: pytest -q .tests/unit
