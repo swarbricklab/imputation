@@ -1,0 +1,6 @@
+table	column	key_position	type	unit	numerator	denominator	blind_to	written_by	definition	values
+arrays.imputation_qc	array_id	1	id	array				write_array_sex_qc	The array ID in the input VCF.	
+arrays.imputation_qc	sex_plink		category	array				write_array_sex_qc	PLINK call from chromosome X. Empty for an undetermined or unavailable call.	Male|Female
+arrays.imputation_qc	sex_plink_f		float	array				write_array_sex_qc	PLINK chromosome-X inbreeding coefficient used for the sex check.	
+arrays.imputation_qc	sex_mismatch		bool	array				write_array_sex_qc	Whether two known calls disagree. Empty if either call is undetermined or unavailable.	
+arrays.imputation_qc	sex_check_status		category	array				write_array_sex_qc	Whether PLINK checked the array after the sample missingness filter.	checked|removed_by_missingness

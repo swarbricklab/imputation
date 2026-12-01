@@ -28,11 +28,11 @@ expected.
 
 | Aspect | **This workflow** | **WG1-pipeline-QC** `@a9a81bd` | Powell `SNP_imputation_1000g_hg38` `@437b0bd` |
 |---|---|---|---|
-| Input | VCF → pgen (`reheader_vcf`; generated psam `SEX=0`/`NONE`) | starts from pgen (real `SEX`/`Provided_Ancestry`) | starts from pgen |
+| Input | VCF → pgen (`reheader_vcf`; genotyping's psam: APT's `SEX`, `Provided_Ancestry=NONE`) | starts from pgen (real `SEX`/`Provided_Ancestry`) | starts from pgen |
 | het `het_pass` logic | symmetric `&` (fixed) | **OR-bug** — keeps low-het outliers | symmetric `&` |
 | het outlier removal | opt-in, **default keep all** | always removes | always removes |
 | Ancestry method | `pam(PC1–10)`, explicit cols | `pam(scores[,2:11])` — **IID-col bug** | `knn` (caret, PC1–10) |
-| Sex/ancestry mismatch | auto-`UPDATE`, unattended | blank col, **interactive** curation | blank col, interactive |
+| Sex/ancestry mismatch | sex kept and reported per array; ancestry auto-`UPDATE`, unattended | blank col, **interactive** curation | blank col, interactive |
 | Pre-imputation MAF | single global `pre_maf` (config) | per-ancestry, **interactive prompt** | per-ancestry, interactive |
 | Chromosomes | 1–22 **+ X/Y reinserted** | 1–22 only (X/Y dropped) | 1–22 only |
 | Post-imputation filter | `filter_maf_r2` + `filter_exons_indels` | `filter4demultiplexing` | **none** |
@@ -79,9 +79,10 @@ collapsing borderline ancestry calls under R ≥ 4. We select the PC columns exp
 
 **Fully automated, unattended operation.** WG1 prompts the operator interactively — for a
 per-ancestry pre-imputation MAF, and to curate sex/ancestry mismatches (it writes a blank
-`UPDATE/REMOVE/KEEP` column and halts). This version runs unattended: it auto-sets `UPDATE`
-for every sex and ancestry mismatch (to the genotype/PCA value) and takes thresholds from
-config, so **no sample is dropped for a sex/ancestry mismatch**. Related samples are kept too
+`UPDATE/REMOVE/KEEP` column and halts). This version runs unattended: it keeps each array's
+supplied sex and reports PLINK's sex checks beside it, auto-sets `UPDATE` for every ancestry
+mismatch (to the PCA value) and takes thresholds from config, so **no sample is dropped for a
+sex/ancestry mismatch**. Related samples are kept too
 (see *Related samples kept* below). Appropriate for an array cohort with no curated phenotype;
 it is not a provided-vs-inferred QC gate.
 
@@ -93,9 +94,10 @@ permutation.
 
 **Array/VCF input front-end.** WG1 starts from a populated plink2 pgen/pvar/psam (real `SEX`,
 `Provided_Ancestry`). This version takes the genotyping stage's VCF: `reheader_vcf` relabels
-sample IDs from `id_map`; `run_plink` builds a pgen with a generated psam (`SEX=0`,
-`Provided_Ancestry=NONE`); `restore_vcf_header` renames samples back before the final output.
-With no provided phenotype, every sample registers a QC mismatch that the auto-`UPDATE` fills.
+sample IDs from `id_map`; `run_plink` builds a pgen with the genotyping stage's psam, whose
+`SEX` is APT's call (0 where APT made none) and whose `Provided_Ancestry` is `NONE`;
+`restore_vcf_header` renames samples back before the final output. With no provided ancestry,
+every sample registers an ancestry mismatch that the auto-`UPDATE` fills.
 
 **Single global pre-imputation MAF.** WG1 applies a per-ancestry MAF (from the interactive
 prompt); we use one global `pre_maf` config value (default `0.0` — no pre-imputation MAF
@@ -114,7 +116,7 @@ measured sites. WG1 has no relatedness step.
 
 - **Relatedness check** (`relatedness_check`) — flags related sample pairs and defines the
   unrelated subset, exported as `unrelated_sample_ids.txt` (absent in WG1).
-- **Sample-metadata export** (`export_sample_metadata`) — per-sample updated sex/ancestry,
+- **Sample-metadata export** (`export_sample_metadata`) — per-sample supplied sex, PCA ancestry,
   `kinship_group` (arrays of the same donor) and `genotype_call_rate` as first-class outputs.
 
 ### Post-imputation filtering
@@ -163,10 +165,10 @@ possible goal-2 revisit (measurements below are from the 211-donor cohort).
   `scores[,2:11]` bug, but the sibling Powell repo later replaced pam clustering with a
   supervised `knn` predictor — likely a better ancestry classifier
   ([#41](https://github.com/swarbricklab/imputation/issues/41)).
-- **No provided-vs-inferred sex/ancestry gate.** The array front-end supplies no phenotype, so
-  the auto-`UPDATE` has nothing to catch; were real `SEX`/`Provided_Ancestry` supplied, WG1's
-  swap-detection gate would be absent (the mismatch report already exists, so this is mostly
-  plumbing) ([#42](https://github.com/swarbricklab/imputation/issues/42)).
+- **No provided-vs-inferred sex/ancestry gate.** The array front-end supplies APT's sex and no
+  ancestry. Sex is kept and PLINK's checks are reported without removing an array, and the
+  ancestry auto-`UPDATE` has nothing to catch
+  ([#42](https://github.com/swarbricklab/imputation/issues/42)).
 - **`post_maf` filters on Minimac's estimated MAF, not a cohort genotype recount.** It differs
   from a `+fill-tags` GT recount by ~0.036 on average; ~4.8% of kept variants have a cohort GT
   MAF < 0.05. For demultiplexing the cohort recount may be more appropriate

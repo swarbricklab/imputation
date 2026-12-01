@@ -251,6 +251,10 @@ is given, so through the driver the flag names the config file again:
   of the config schema, with small made-up inputs. CI runs them with
   `pytest -q .tests/unit`.
 
+`workflow/schemas/qc_columns.tsv` is the column dictionary of the workflows'
+QC tables, with one row per table and column. Its nine required columns may be
+followed by `definition` and `values`.
+
 ## Status
 
 Public, citable (`CITATION.cff`), and reproducible from public inputs.
