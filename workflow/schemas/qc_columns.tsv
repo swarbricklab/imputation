@@ -33,3 +33,8 @@ probeset_groups.imputation.removed	reason_raw		id	probe set in an ancestry group
 arrays.imputation.phasing	array_id	1	id	array				write_qc_tables	The array, as the final VCF names it: the sample name of the phasing files mapped back through deps.id_map, as rule restore_vcf_header maps it.	
 arrays.imputation.phasing	ancestry_group		category	array				write_qc_tables	The ancestry group the array was phased and imputed with.	AFR|AMR|EAS|EUR|SAS|all
 arrays.imputation.phasing	phasing_column		int	array				write_qc_tables	1-based position of the array among the samples of its group's files offered to and written by Eagle, the same for every chromosome.	
+arrays.imputation_qc	array_id	1	id	array				write_array_sex_qc	The array ID in the input VCF.	
+arrays.imputation_qc	sex_plink		category	array				write_array_sex_qc	PLINK call from chromosome X. Empty for an undetermined or unavailable call.	Male|Female
+arrays.imputation_qc	sex_plink_f		float	array				write_array_sex_qc	PLINK chromosome-X inbreeding coefficient used for the sex check.	
+arrays.imputation_qc	sex_mismatch		bool	array				write_array_sex_qc	Whether two known calls disagree. Empty if either call is undetermined or unavailable.	
+arrays.imputation_qc	sex_check_status		category	array				write_array_sex_qc	Whether PLINK checked the array after the sample missingness filter.	checked|removed_by_missingness

@@ -43,3 +43,15 @@ rule keep_qc_reports:
         optional=lambda w, input: {"mindrem": pfx(input.psam, ".psam") + ".mindrem.id"},
     script:
         "../scripts/keep_reports.py"
+
+
+rule write_array_sex_qc:
+    input:
+        psam=config["deps"]["input_psam"],
+        id_map=config["deps"]["id_map"],
+        sexcheck=rules.keep_qc_reports.output.sexcheck,
+        removed=rules.keep_qc_reports.output.mindrem,
+    output:
+        qc_reports / "arrays.imputation_qc.tsv",
+    script:
+        "../scripts/write_array_sex_qc.py"

@@ -499,11 +499,7 @@ rule pca_projection_assign:
         "../scripts/PCA_Projection_Plotting.R"
 
 
-# No samples are removed by the sex and ancestry checks: the PCA/sex-check
-# script only ever marks mismatches UPDATE, and rule update_sex_ancestry
-# corrects the annotations (sex to the genotype-inferred value, ancestry to
-# the PCA assignment). KING-flagged relatives also stay in the cohort (see
-# the comment above rule relatedness_check).
+# Fill an unknown PSAM sex when PLINK gives a conclusive chromosome-X estimate.
 rule separate_indivs:
     input:
         sexcheck=out_dir / "pca_sex_checks/check_sex_update_remove.tsv",
@@ -518,10 +514,7 @@ rule separate_indivs:
     shell:
         """
         exec >{log} 2>&1
-        grep "UPDATE" {input.sexcheck} \
-            | awk 'BEGIN{{FS=OFS="\t"}}{{print($1,$2,$4)}}' \
-            | sed 's/SNPSEX/SEX/g' \
-                >{output.update_sex}
+        awk 'BEGIN{{FS=OFS="\\t"}} NR==1 {{print "#FID","IID","SEX"; next}} $NF=="UPDATE" {{print $1,$2,$4}}' {input.sexcheck:q} >{output.update_sex:q}
         """
 
 
