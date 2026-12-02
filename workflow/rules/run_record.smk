@@ -1,5 +1,6 @@
 # Shared by both workflows, after each workflow sets record_workflow.
 import subprocess
+from snakemake.common import is_local_file, parse_uri
 
 
 def module_revision():
@@ -81,14 +82,61 @@ else:
     ]
 
 
+# Tools used in each role; one image can supply different tools to the two workflows.
+probe_tools = {
+    "bcftools_biocontainer": (
+        ["bcftools"] if record_workflow == "qc" else ["bcftools", "bgzip"]
+    ),
+    "plink": ["plink", "plink2"] if record_workflow == "qc" else ["plink2"],
+    "r": ["Rscript"],
+    "crossmap": ["CrossMap", "plink2"],
+    "genotypeharmonizer": ["GenotypeHarmonizer", "java"],
+    "plink_bcftools": ["plink2", "bcftools", "bgzip"],
+    "bcftools": ["bcftools", "bgzip"],
+    "het": ["Rscript", "vcftools"],
+    "eagle": ["eagle"],
+    "minimac4": ["minimac4"],
+    "vcftools": ["vcftools", "bgzip"],
+}
+local_images = {
+    role: parse_uri(config["containers"][role]).uri_path
+    for role in record_container_roles
+    if workflow.use_singularity and is_local_file(config["containers"][role])
+}
+version_files = []
+for role in record_container_roles:
+    version_path = record_home / ".versions" / (role + ".tsv")
+    version_files.append(version_path)
+
+    rule:
+        name:
+            "record_versions_" + role
+        input:
+            script=Path(workflow.basedir) / "scripts/tool_versions.sh",
+            image=[local_images[role]] if role in local_images else [],
+        output:
+            temp(version_path),
+        container:
+            config["containers"][role]
+        params:
+            tools=probe_tools[role],
+            use_container=workflow.use_singularity,
+        shell:
+            "bash {input.script:q} {params.tools:q} > {output:q}"
+
+
 rule input_run_identity:
     input:
         files=[value[0] for value in record_inputs.values()],
+        versions=version_files,
+        local_images=list(local_images.values()),
     output:
         identity=temp(record_home / ".run_inputs.json"),
         header=temp(record_home / ".run_header.txt"),
     params:
         mode="identity",
+        containerized=workflow.use_singularity,
+        local_images=local_images,
         workflow_name=record_workflow,
         labels=list(record_inputs),
         kinds=[value[1] for value in record_inputs.values()],

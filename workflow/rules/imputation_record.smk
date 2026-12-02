@@ -24,13 +24,15 @@ rule write_run_record:
         tables=[
             *rules.write_qc_tables.output,
             *expand(rules.keep_imputation_reports.output, ancestry=ancestry_subsets),
-            *expand(rules.keep_minimac_info.output.info, ancestry=ancestry_subsets),
         ],
         facts=rules.fingerprint_final_vcf.output[0],
+        minimac=expand(rules.keep_minimac_info.output.info, ancestry=ancestry_subsets),
+        funnel=rules.write_qc_tables.output.site_funnel,
     output:
         record_home / "run.json",
     params:
         mode="finish",
+        groups=ancestry_subsets,
         commit=module_revision(),
     script:
         "../scripts/run_record.py"
