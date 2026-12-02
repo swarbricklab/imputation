@@ -50,7 +50,7 @@ rule write_array_sex_qc:
         psam=config["deps"]["input_psam"],
         id_map=config["deps"]["id_map"],
         sexcheck=rules.keep_qc_reports.output.sexcheck,
-        removed=rules.keep_qc_reports.output.mindrem,
+        survivors=rules.indiv_missingness.output.psam,
     output:
         qc_reports / "arrays.imputation_qc.tsv",
     script:
