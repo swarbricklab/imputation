@@ -11,7 +11,7 @@ def test_nine_call_pairs_and_one_removed_array(tmp_path):
     mapping.write_text("".join(f"array-{i}\t{i}\n" for i in ids))
     checks.write_text("FID IID PEDSEX SNPSEX STATUS F\n" + "".join(f"0 {i} {a} {b} PROBLEM 0.25\n" for i,(a,b) in zip(ids, pairs)))
     excluded = tmp_path / "removed"
-    excluded.write_text("#FID\tIID\n0\t09\n")
+    excluded.write_text("#FID\tIID\n" + "".join(f"0\t{i}\n" for i in ids[:-1]))
     write_array_sex_qc(psam, mapping, checks, excluded, result)
     rows = [line.split("\t") for line in result.read_text().splitlines()[1:]]
     assert [row[0] for row in rows] == [f"array-{i}" for i in ids]
@@ -20,6 +20,6 @@ def test_nine_call_pairs_and_one_removed_array(tmp_path):
     # An unexplained gap is an inconsistent report.
     import pytest
 
-    excluded.write_text("#FID\tIID\n")
-    with pytest.raises(ValueError, match="partition"):
+    excluded.write_text(psam.read_text())
+    with pytest.raises(ValueError, match="must agree"):
         write_array_sex_qc(psam, mapping, checks, excluded, result)

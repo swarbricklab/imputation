@@ -7,13 +7,18 @@ def sample_ids(path):
     with open(path) as source:
         columns = next(source).lstrip("#").split()
         index = columns.index("IID")
-        ids = [line.split()[index] for line in source if line.strip()]
-    if len(set(ids)) != len(ids):
+        family = columns.index("FID") if "FID" in columns else None
+        ids = []
+        for line in source:
+            if line.strip():
+                fields = line.split()
+                ids.append((fields[index], fields[family] if family is not None else "0"))
+    if len(dict(ids)) != len(ids):
         raise ValueError(f"Duplicate IID in {path}")
-    return set(ids)
+    return dict(ids)
 
 
-def write_array_sex_qc(psam, id_map, sexcheck, removed_file, output):
+def write_array_sex_qc(psam, id_map, sexcheck, surviving_psam, output):
     names = {}
     with open(id_map) as source:
         for line in source:
@@ -24,7 +29,10 @@ def write_array_sex_qc(psam, id_map, sexcheck, removed_file, output):
     if len(set(names.values())) != len(names):
         raise ValueError("Duplicate original VCF sample name in ID map")
     inputs = sample_ids(psam)
-    removed = sample_ids(removed_file)
+    survivors = sample_ids(surviving_psam)
+    if any(inputs.get(iid) != fid for iid, fid in survivors.items()):
+        raise ValueError("Post-missingness PSAM contains an unexpected FID/IID")
+
     calls = {"0": "", "1": "Male", "2": "Female"}
     checks = {}
     with open(sexcheck) as source:
@@ -33,6 +41,8 @@ def write_array_sex_qc(psam, id_map, sexcheck, removed_file, output):
         for line in source:
             fields = line.split()
             iid, provided, inferred, statistic = (fields[index] for index in indices)
+            if survivors.get(iid) != fields[columns.index("FID")]:
+                raise ValueError("Sex check contains a FID/IID outside the post-missingness PSAM")
             if iid in checks:
                 raise ValueError("Duplicate IID in PLINK sex check")
             if provided not in calls or inferred not in calls:
@@ -41,9 +51,9 @@ def write_array_sex_qc(psam, id_map, sexcheck, removed_file, output):
                 statistic = ""
             mismatch = "" if "0" in (provided, inferred) else str(provided != inferred).lower()
             checks[iid] = (calls[inferred], statistic, mismatch, "checked")
-    if removed & checks.keys() or (removed | checks.keys()) != inputs:
-        raise ValueError("PLINK sex-check and removed IDs must partition the input arrays")
-    if not inputs.issubset(names):
+    if checks.keys() != survivors.keys():
+        raise ValueError("PLINK sex-check and post-missingness PSAM IDs must agree")
+    if not inputs.keys() <= names.keys():
         raise ValueError("Missing input IID in ID map")
     with open(output, "w", newline="") as dest:
         writer = csv.writer(dest, delimiter="\t", lineterminator="\n")
@@ -54,4 +64,4 @@ def write_array_sex_qc(psam, id_map, sexcheck, removed_file, output):
 
 if __name__ == "__main__":
     write_array_sex_qc(snakemake.input.psam, snakemake.input.id_map, snakemake.input.sexcheck,
-                       snakemake.input.removed, snakemake.output[0])
+                       snakemake.input.survivors, snakemake.output[0])
