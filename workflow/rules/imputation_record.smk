@@ -8,14 +8,13 @@ rule fingerprint_final_vcf:
         config["containers"]["bcftools_biocontainer"]
     shell:
         """
-        {{
-                            bcftools --version | sed -n '1p'
-                            bcftools query -l {input.vcf:q} | sha256sum | cut -d' ' -f1
-                            bcftools query -f '%CHROM\\t%POS\\t%REF\\t%ALT\\n' {input.vcf:q} | sha256sum | cut -d' ' -f1
-                            bcftools view -H {input.vcf:q} | sha256sum | cut -d' ' -f1
-                            bcftools query -l {input.vcf:q} | wc -l
-                            bcftools index -n {input.vcf:q}
-                        }} >{output:q}
+        exec >{output:q}
+        bcftools --version | sed -n '1p'
+        bcftools query -l {input.vcf:q} | sha256sum | cut -d' ' -f1
+        bcftools query -f '%CHROM\\t%POS\\t%REF\\t%ALT\\n' {input.vcf:q} | sha256sum | cut -d' ' -f1
+        bcftools view -H {input.vcf:q} | sha256sum | cut -d' ' -f1
+        bcftools query -l {input.vcf:q} | wc -l
+        bcftools index -n {input.vcf:q}
         """
 
 
