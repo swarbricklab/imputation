@@ -6,13 +6,10 @@ The rules keep_qc_reports (QC workflow) and keep_imputation_reports
 of the same name. The tools write these files whatever this script does: it
 only reads them before Snakemake deletes them as temporary files.
 
-plink2 --mind writes its list of removed arrays (.mindrem.id) only when it
-removes one. The rule names that file in params.optional, and when it is
-absent the kept file holds plink2's header line alone, so a reader finds the
-same file with no array listed.
+The missingness exclusion list is the difference between the two PSAMs.
 """
 
-import os
+from write_array_sex_qc import sample_ids
 
 from qc_io import copy_file, gzip_file, write_text
 
@@ -35,35 +32,24 @@ def id_list_header(psam_path):
     return "#" + "\t".join(columns[: columns.index("IID") + 1])
 
 
-def keep_optional(source, path, header):
-    """Copy source to path if the tool wrote it, else write the header alone."""
-    if os.path.exists(source):
-        keep_file(source, path)
-    else:
-        write_text(path, [header])
-
-
-def keep_reports(inputs, outputs, optional, psam=None):
-    """inputs and outputs map a name to a path; optional maps an output name
-    to the path of a file the tool may not have written."""
+def keep_reports(inputs, outputs):
     for name, path in outputs.items():
-        if name in optional:
-            keep_optional(optional[name], path, id_list_header(psam))
+        if name == "mindrem":
+            before, after = sample_ids(inputs["before"]), sample_ids(inputs["after"])
+            if not after.items() <= before.items():
+                raise ValueError("Post-missingness FID/IID absent from input")
+            header = id_list_header(inputs["before"])
+            has_fid = "FID" in header.lstrip("#").split("\t")
+            lines = [header]
+            for iid, fid in before.items():
+                if iid not in after:
+                    lines.append(f"{fid}\t{iid}" if has_fid else iid)
+            write_text(path, lines)
         else:
             keep_file(inputs[name], path)
 
 
-# Snakemake's script directive defines the snakemake object
 if __name__ == "__main__":
     outputs = dict(snakemake.output.items())
-    optional = dict(snakemake.params.get("optional", {}))
-    keep_reports(
-        dict(snakemake.input.items()), outputs, optional, snakemake.input.get("psam")
-    )
-    lines = [f"kept {path}" for path in outputs.values()]
-    lines += [
-        f"{name}: {path} was not written by the tool; header line kept"
-        for name, path in optional.items()
-        if not os.path.exists(path)
-    ]
-    write_text(snakemake.log[0], lines)
+    keep_reports(dict(snakemake.input.items()), outputs)
+    write_text(snakemake.log[0], [f"kept {path}" for path in outputs.values()])

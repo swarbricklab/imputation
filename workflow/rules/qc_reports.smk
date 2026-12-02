@@ -19,7 +19,8 @@ localrules:
 rule keep_qc_reports:
     input:
         smiss=rules.calculate_missingness.output.smiss,
-        psam=rules.indiv_missingness.output.psam,
+        before=rules.run_plink.output.psam,
+        after=rules.indiv_missingness.output.psam,
         sexcheck=rules.check_sex.output.sexcheck,
         scores=rules.pca_project.output.projected_scores,
         scores_1000g=rules.pca_project.output.projected_1000g_scores,
@@ -37,10 +38,6 @@ rule keep_qc_reports:
         king_out=qc_reports / "plink2/relatedness_check.king.cutoff.out.id",
     log:
         logs / "keep_qc_reports.log",
-    params:
-        # plink2 --mind writes this list beside its output only when it removes
-        # an array; the kept file then holds plink2's header line alone
-        optional=lambda w, input: {"mindrem": pfx(input.psam, ".psam") + ".mindrem.id"},
     script:
         "../scripts/keep_reports.py"
 
