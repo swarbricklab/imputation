@@ -23,13 +23,15 @@ rule write_run_record:
         identity=rules.input_run_identity.output.identity,
         tables=[
             *expand(rules.keep_imputation_reports.output, ancestry=ancestry_subsets),
-            *expand(rules.keep_minimac_info.output.info, ancestry=ancestry_subsets),
         ],
         facts=rules.fingerprint_final_vcf.output[0],
+        minimac=expand(rules.keep_minimac_info.output.info, ancestry=ancestry_subsets),
+        counts=expand(rules.keep_minimac_info.output.n_sites, ancestry=ancestry_subsets),
     output:
         record_home / "run.json",
     params:
         mode="finish",
+        groups=ancestry_subsets,
         commit=module_revision(),
     script:
         "../scripts/run_record.py"

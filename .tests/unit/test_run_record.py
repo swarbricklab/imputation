@@ -14,19 +14,45 @@ def test_inputs_and_parameters_define_id_before_output(tmp_path):
     raw.write_bytes(b"A\nB\n")
     identity = tmp_path / "identity.json"
     header = tmp_path / "header.txt"
-    params = SimpleNamespace(labels=["reference"], kinds=["rows"], containers={"tool": "docker://example:1"}, settings={"cut": 1}, workflow_name="qc")
-    job = SimpleNamespace(params=params, input=Files(files=[raw]), output=Files(identity=identity, header=header))
+    params = SimpleNamespace(labels=["reference"], kinds=["rows"], containers={"tool": "docker://example:1"}, settings={"cut": 1}, workflow_name="qc", ignored_keys=[])
+    probe = tmp_path / "probe.tsv"
+    probe.write_text("plink2\t2.0a3.7\n")
+    params.containerized = True
+    params.local_images = {}
+    job = SimpleNamespace(params=params, input=Files(files=[raw], versions=[probe]), output=Files(identity=identity, header=header))
     collect_identity(job)
     record = json.loads(identity.read_text())
     assert record["run_id"] in header.read_text()
     assert record["inputs"]["reference"]["n_rows"] == 2
+    assert record["tools"]["tool"]["versions"] == {"plink2": "2.0a3.7"}
     assert str(tmp_path) not in identity.read_text()
+    original = probe.read_text()
+    probe.write_text("plink2\t2.0a5\n")
+    collect_identity(job)
+    assert json.loads(identity.read_text())["run_id"] != record["run_id"]
+    probe.write_text(original)
+    image = tmp_path / "custom.sif"
+    image.write_bytes(b"a synthetic local image")
+    params.local_images = {"tool": str(image)}
+    collect_identity(job)
+    local = json.loads(identity.read_text())["tools"]["tool"]
+    assert local["container_sha256"] == file_facts(image, "binary")["file_sha256"]
+    assert str(tmp_path) not in identity.read_text()
+    params.containerized = False
+    collect_identity(job)
+    host = json.loads(identity.read_text())["tools"]["tool"]
+    assert host["execution"] == "host" and "container_sha256" not in host
+    params.local_images = {}
+    params.containerized = True
+    collect_identity(job)
     target = tmp_path / "run.json"
-    output_job = SimpleNamespace(params=SimpleNamespace(commit="one"), input=Files(identity=identity, tables=[]), output=[target])
+    git = {"git_commit": "one", "git_commit_status": "read", "git_dirty": False}
+    output_job = SimpleNamespace(params=SimpleNamespace(commit=git), input=Files(identity=identity, tables=[]), output=[target])
     finish(output_job)
-    output_job.params.commit = "two"
+    output_job.params.commit = dict(git, git_commit="two", git_dirty=True)
     finish(output_job)
-    assert json.loads(target.read_text()) == dict(record, git_commit="two", tables={})
+    assert json.loads(target.read_text()) == dict(record, git_commit="two", git_commit_status="read",
+                                                  git_dirty=True, tables={})
     params.settings["cut"] = 2
     collect_identity(job)
     assert json.loads(identity.read_text())["run_id"] != record["run_id"]
@@ -44,3 +70,52 @@ def test_table_and_vcf_counts_exclude_headers(tmp_path):
     p = tmp_path / "empty.tsv"
     p.write_text("col\n")
     assert file_facts(p, "table")["n_rows"] == 0
+
+
+def test_minimac_count_is_taken_from_kept_site_count(tmp_path):
+    info = tmp_path / "minimac4" / "group.info.gz"
+    info.parent.mkdir()
+    info.write_bytes(b"compressed bytes are hashed without decoding")
+    count = tmp_path / "minimac_sites.txt"
+    count.write_text("18\n")
+    source = tmp_path / "identity.json"
+    source.write_text("{}")
+    job = SimpleNamespace(params=SimpleNamespace(commit={"git_commit": "test"}, groups=["group"]),
+                          input=Files(identity=source, tables=[], minimac=[info], counts=[count]),
+                          output=[tmp_path / "run.json"])
+    finish(job)
+    facts = json.loads(job.output[0].read_text())["tables"]["minimac4/group.info.gz"]
+    assert facts == dict(file_facts(info, "binary"), n_rows=18)
+
+
+def test_csv_counts_logical_records(tmp_path):
+    table = tmp_path / "metadata.csv"
+    table.write_text('id,label\nA,"two\nlines"\n')
+    assert file_facts(table, "csv")["n_rows"] == 1
+
+
+def test_run_id_ignores_host_time_and_unread_keys(tmp_path, monkeypatch):
+    import run_record
+
+    raw = tmp_path / "input"
+    raw.write_bytes(b"A\n")
+    probe = tmp_path / "probe.tsv"
+    probe.write_text("bcftools\t1.21\n")
+    identity = tmp_path / "identity.json"
+
+    def run_id(settings, ignored, python):
+        monkeypatch.setattr(run_record.platform, "python_version", lambda: python)
+        params = SimpleNamespace(labels=["reference"], kinds=["rows"], containers={"tool": "docker://example:1"},
+                                 settings=settings, workflow_name="imputation", ignored_keys=ignored,
+                                 containerized=True, local_images={})
+        job = SimpleNamespace(params=params, input=Files(files=[raw], versions=[probe]),
+                              output=Files(identity=identity, header=tmp_path / "header.txt"))
+        collect_identity(job)
+        return json.loads(identity.read_text())
+
+    used = {"exclude_unobserved_allele": True, "min_r2_arrays": 2, "impute_format": "GT,DS,GP,HDS"}
+    first = run_id(dict(used), [], "3.11.0")
+    second = run_id(dict(used), ["pre_maf"], "3.12.1")
+    assert second["run_id"] == first["run_id"]
+    assert second["ignored_keys"] == ["pre_maf"] and second["host_versions"]["python"] == "3.12.1"
+    assert run_id(dict(used, exclude_unobserved_allele=False), [], "3.11.0")["run_id"] != first["run_id"]
