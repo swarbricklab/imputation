@@ -59,12 +59,12 @@ else:
         if role not in ("impute", "phasing"):
             record_inputs["reference_" + role] = (path, kinds.get(role, "binary"))
     for chrom in chromosomes:
-        record_inputs[f"phasing_chr{chrom}"] = (
-            Path(config["refs"]["phasing"]) / f"chr{chrom}.bcf",
+        record_inputs["phasing_chr" + str(chrom)] = (
+            Path(config["refs"]["phasing"]) / ("chr" + str(chrom) + ".bcf"),
             "binary",
         )
-        record_inputs[f"imputation_chr{chrom}"] = (
-            Path(config["refs"]["impute"]) / f"chr{chrom}.m3vcf.gz",
+        record_inputs["imputation_chr" + str(chrom)] = (
+            Path(config["refs"]["impute"]) / ("chr" + str(chrom) + ".m3vcf.gz"),
             "binary",
         )
     record_container_roles = [
