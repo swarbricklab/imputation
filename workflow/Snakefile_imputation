@@ -26,13 +26,19 @@ psam = pd.read_csv(post_qc_plink / "post_qc.psam", sep="\t", dtype=str)
 ancestry_subsets = psam["Provided_Ancestry"].unique().tolist()
 
 
+record_workflow = "imputation"
+
+
 include: "rules/common.smk"
+include: "rules/run_record.smk"
 include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
+include: "rules/imputation_record.smk"
 
 
 rule all:
     input:
+        record=rules.write_run_record.output,
         final=out_dir / "imputed_filtered.hg38.vcf.gz",
         reports=expand(rules.keep_imputation_reports.output, ancestry=ancestry_subsets),
         minimac_info=expand(
