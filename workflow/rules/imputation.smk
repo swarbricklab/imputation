@@ -194,5 +194,3 @@ rule restore_vcf_header:
                 2>{log}
         bcftools index {output.reheadered} 2>>{log}
         """
-
-
