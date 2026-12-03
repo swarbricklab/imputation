@@ -44,11 +44,11 @@ rule prepare_measured_chromosome:
         config["containers"]["bcftools"]
     shell:
         """
-        bcftools view -S {input.samples:q} -r chr{wildcards.chr} {input.vcf:q}##idx##{input.index:q} -Ou             | bcftools annotate --rename-chrs {input.map:q} -Ob -o {output.selected:q}
+        bcftools view -S {input.samples:q} -r chr{wildcards.chr} {input.vcf:q}##idx##{input.index:q} -Ou | bcftools annotate --rename-chrs {input.map:q} -Ob -o {output.selected:q}
         bcftools reheader -s {input.id_map:q} {output.selected:q} -o {output.selected_iid:q}
         bcftools query -f '%CHROM\\t%POS\\n' {output.selected_iid:q} | sort -u >{output.positions:q}
         if test -s {output.positions:q}; then
-            bcftools view -T {output.positions:q} {input.ref:q} -G -Ou                 | bcftools query -f '%POS\\t%REF\\t%ALT\\n' >{output.alleles:q}
+            bcftools view -T {output.positions:q} {input.ref:q} -G -Ou | bcftools query -f '%POS\\t%REF\\t%ALT\\n' >{output.alleles:q}
         else
             touch {output.alleles:q}
         fi
@@ -71,10 +71,14 @@ rule measured_chromosome:
 
 rule combine_measured:
     input:
-        expand(out_dir / "measured/chr{chr}.vcf", chr=chromosomes),
+        vcfs=expand(out_dir / "measured/chr{chr}.vcf", chr=chromosomes),
+        genome=config["refs"]["hg38_int_fa"],
+        genome_index=config["refs"]["hg38_int_fa"] + ".fai",
     output:
         vcf=temp(out_dir / "measured/cohort.vcf.gz"),
     container:
         config["containers"]["bcftools"]
     shell:
-        "bcftools concat {input:q} -Oz -o {output.vcf:q}"
+        """
+        bcftools concat {input.vcfs:q} -Ou | bcftools norm -N -c e -f {input.genome:q} -Oz -o {output.vcf:q}
+        """

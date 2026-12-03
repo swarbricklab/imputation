@@ -47,8 +47,6 @@ rule keep_minimac_info:
         """
 
 
-
-
 rule actual_phasing_outcomes:
     input:
         offered=out_dir / "split_by_chr/cohort_chr_{chr}.vcf.gz",
