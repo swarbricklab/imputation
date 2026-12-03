@@ -29,7 +29,7 @@ rule het:
             | sed 's/^##fileformat=VCFv4.3/##fileformat=VCFv4.2/' \
                 >{output.tmp_vcf} 2>{log}
         bash {input.group_script:q} {output.tmp_vcf:q} {input.psam:q} {params.script:q} \
-                {output.het:q} {output.inds:q} {output.passed:q} {output.passed_list:q} 2>>{log:q}
+            {output.het:q} {output.inds:q} {output.passed:q} {output.passed_list:q} 2>>{log:q}
         """
 
 
