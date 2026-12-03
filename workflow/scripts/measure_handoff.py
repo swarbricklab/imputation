@@ -1,5 +1,5 @@
 """Match measured SNP records to the Eagle reference at the same coordinate."""
-import argparse
+from qc_io import deterministic_text_gzip
 import csv
 import gzip
 import sys
@@ -31,7 +31,7 @@ def match(ref_sites, ledger, target, output):
         for pos, ref, alt in csv.reader(stream, delimiter="\t"):
             reference.setdefault(pos, set()).add((ref, alt))
     seen = set()
-    with gzip.open(ledger, "wt") as stream:
+    with deterministic_text_gzip(ledger) as stream:
         writer = csv.writer(stream, delimiter="\t", lineterminator="\n")
         writer.writerow(("chrom", "pos", "probe", "ref", "alt", "decision"))
         for line in target:
@@ -56,10 +56,8 @@ def match(ref_sites, ledger, target, output):
 
 
 if __name__ == "__main__":
-    cmd, *args = sys.argv[1:]
-    if cmd == "samples":
-        sample_map(*args)
-    elif cmd == "match":
-        match(*args, sys.stdin, sys.stdout)
+    if snakemake.params.mode == "samples":
+        sample_map(snakemake.input.id_map, snakemake.input.psam, snakemake.input.header, snakemake.output.samples)
     else:
-        raise ValueError(cmd)
+        with gzip.open(snakemake.input.vcf, "rt") as source, open(snakemake.output.vcf, "w") as dest:
+            match(snakemake.input.alleles, snakemake.output.ledger, source, dest)
