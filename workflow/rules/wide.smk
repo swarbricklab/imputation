@@ -19,7 +19,7 @@ rule wide_imputation_parent:
     input:
         modeled=rules.restore_vcf_header.output.reheadered,
         measured=config["deps"]["input_vcf"],
-        measure_idx=rules.measured_samples.output.index,
+        measure_idx=rules.measured_header.output.index,
         samples=rules.measured_samples.output.samples,
         exon=rules.exon_intervals.output.bed,
         exon_idx=rules.exon_intervals.output.index,
