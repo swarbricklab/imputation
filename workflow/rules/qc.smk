@@ -535,28 +535,8 @@ rule update_psam:
         anc_updated_psam=temp(out_dir / "pca_sex_checks/updated_psam.psam"),
     log:
         logs / "update_psam.log",
-    run:
-        # Read input files
-        ancestry_check = pd.read_csv(input.ancestry, sep="\t")
-        psam_df_local = pd.read_csv(input.psam, sep="\t")
-        # Filter the ancestry check for individuals to be updated
-        ancestry_updates = ancestry_check[
-            ancestry_check["UPDATE/REMOVE/KEEP"] == "UPDATE"
-        ]
-        # Merge the PSAM DataFrame with the ancestry updates based on 'IID'
-        updated_psam = psam_df_local.merge(
-            ancestry_updates[["IID", "PCA_Assignment"]], on="IID", how="left"
-        )
-        # Update 'Provided_Ancestry' where ancestry updates are available
-        updated_psam["Provided_Ancestry"] = updated_psam[
-            "PCA_Assignment"
-        ].combine_first(updated_psam["Provided_Ancestry"])
-        # Drop the 'PCA_Assignment' column used for the merge
-        updated_psam.drop(columns=["PCA_Assignment"], inplace=True)
-        # Write updated PSAM to output file
-        updated_psam.to_csv(
-            output.anc_updated_psam, sep="\t", na_rep="NA", index=False
-        )
+    script:
+        "../scripts/update_psam.py"
 
 
 rule prepare_update:
