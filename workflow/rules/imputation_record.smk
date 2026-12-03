@@ -1,7 +1,7 @@
 rule fingerprint_final_vcf:
     input:
-        vcf=rules.rename_chromosomes.output.vcf,
-        index=rules.rename_chromosomes.output.index,
+        vcf=rules.exon_view.output.vcf,
+        index=rules.exon_view.output.index,
     output:
         temp(record_home / ".final_vcf_facts.txt"),
     container:
