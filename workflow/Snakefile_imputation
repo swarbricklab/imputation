@@ -23,7 +23,8 @@ imputation = out_dir
 chromosomes = sorted(int(c) for c in config["params"].get("chromosomes", range(1, 23)))
 
 psam = pd.read_csv(post_qc_plink / "post_qc.psam", sep="\t", dtype=str)
-ancestry_subsets = psam["Provided_Ancestry"].unique().tolist()
+joint_batch = config["params"].get("phasing_batch", "joint") == "joint"
+ancestry_subsets = ["cohort"] if joint_batch else sorted(psam["Provided_Ancestry"].unique())
 
 
 record_workflow = "imputation"
