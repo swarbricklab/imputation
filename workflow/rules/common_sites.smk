@@ -3,13 +3,25 @@ rule phasing_populations:
         psam=post_qc_plink / "post_qc.psam",
         unrelated=post_qc_plink / "unrelated_sample_ids.txt",
         id_map=config["deps"]["id_map"],
-        reference=[config["deps"]["reference_arrays"]] if config["deps"].get("reference_arrays") else [],
-        pairs=[config["deps"].get("kinship_pairs", post_qc_plink / "qc/plink2/relatedness_check.kin0")] if config["deps"].get("reference_arrays") else [],
-    params:
-        cutoff=config["params"].get("kinship_cutoff", 0.0884),
+        reference=(
+            [config["deps"]["reference_arrays"]]
+            if config["deps"].get("reference_arrays")
+            else []
+        ),
+        pairs=(
+            [
+                config["deps"].get(
+                    "kinship_pairs", post_qc_plink / "qc/plink2/relatedness_check.kin0"
+                )
+            ]
+            if config["deps"].get("reference_arrays")
+            else []
+        ),
     output:
         groups=out_dir / "qc/phasing_population_members.tsv",
         manifest=out_dir / "qc/phasing_populations.tsv",
+    params:
+        cutoff=config["params"].get("kinship_cutoff", 0.0884),
     script:
         "../scripts/phasing_samples.py"
 
@@ -74,6 +86,7 @@ rule haplotype_stats:
         minimum=max(2, int(config["params"].get("min_r2_arrays", 2))),
     script:
         "../scripts/haplotype_stats.py"
+
 
 rule annotate_haplotype_stats:
     input:
