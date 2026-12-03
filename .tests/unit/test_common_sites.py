@@ -69,5 +69,26 @@ def test_annotation_roundtrip(tmp_path):
     with gzip.open(out, "rt") as f:
         row = next(csv.DictReader(f, delimiter="\t"))
     assert (row["AF_REF"], row["R2_COHORT"], row["R2_X"], row["NH_X"]) == ("1","1",".","2")
+    # The table keeps every column; the VCF header lists only the INFO tags written.
+    in_vcf = [line.split(",")[0].removeprefix("##INFO=<ID=") for line in header.read_text().splitlines()]
+    assert in_vcf == ["AC_REF", "AN_REF", "AF_REF", "NH_X", "AF_HDS_X"]
+    assert {"R2_COHORT", "NH_COHORT", "AF_HDS_COHORT", "R2_X"} <= set(row)
     write_stats(native, groups, manifest, out, header, 2)
     assert out.read_bytes() == old
+
+
+def test_sparse_kinship_table_is_rejected():
+    import pytest
+    from phasing_samples import checked_cutoff
+
+    with pytest.raises(ValueError, match="reporting floor"):
+        checked_cutoff(None, None, 0.0884, 0.177)
+    assert checked_cutoff(None, None, 0.0884, 0.0442) == 0.0884
+
+
+def test_group_labels_never_collide_with_cohort_or_literal_encoded_label():
+    from haplotype_stats import tag_suffix
+    labels = ["EUR","South-Asian","South Asian","COHORT","GROUP_434f484f5254"]
+    assert len(set(map(tag_suffix,labels))) == len(labels)
+    assert tag_suffix("EUR") == "EUR"
+    assert all(tag_suffix(label) != "COHORT" for label in labels)

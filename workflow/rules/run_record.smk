@@ -33,7 +33,23 @@ else:
         chromosomes=chromosomes,
         min_stats_samples=int(given_params.get("min_stats_samples", 50)),
         het_remove_outliers=bool(given_params.get("het_remove_outliers", False)),
+        phasing_batch=given_params.get("phasing_batch", "joint"),
+        missingness_population=given_params.get("missingness_population", "ALL"),
+        exclude_unobserved_allele=bool(
+            given_params.get("exclude_unobserved_allele", True)
+        ),
+        min_r2_arrays=max(2, int(given_params.get("min_r2_arrays", 2))),
     )
+    # minimac_imputation adds HDS for the joint batch.
+    run_params["impute_format"] = ",".join(
+        dict.fromkeys(
+            run_params["impute_format"].split(",")
+            + (["HDS"] if run_params["phasing_batch"] == "joint" else [])
+        )
+    )
+    if config["deps"].get("reference_arrays"):
+        run_params["kinship_cutoff"] = given_params.get("kinship_cutoff")
+        run_params["kinship_table_floor"] = given_params.get("kinship_table_floor")
 ignored_keys = sorted(set(given_params) - set(run_params))
 config["params"].update(
     {key: value for key, value in run_params.items() if value is not None}

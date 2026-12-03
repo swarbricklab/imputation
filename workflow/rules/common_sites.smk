@@ -17,11 +17,21 @@ rule phasing_populations:
             if config["deps"].get("reference_arrays")
             else []
         ),
+        # The cut-offs and the kinship digest are checked against QC's record.
+        # The record also holds the module commit, so its time must not make
+        # phasing stale; a changed kinship table still does.
+        qc_record=(
+            [ancient(post_qc_plink / "qc/run.json")]
+            if config["deps"].get("reference_arrays")
+            and "kinship_table_floor" not in config["params"]
+            else []
+        ),
     output:
         groups=out_dir / "qc/phasing_population_members.tsv",
         manifest=out_dir / "qc/phasing_populations.tsv",
     params:
-        cutoff=config["params"].get("kinship_cutoff", 0.0884),
+        cutoff=config["params"].get("kinship_cutoff"),
+        floor=config["params"].get("kinship_table_floor"),
     script:
         "../scripts/phasing_samples.py"
 
@@ -117,7 +127,9 @@ rule annotate_haplotype_stats:
         trap 'rm -rf "$tmp"' EXIT
         gzip -cd {input.stats:q} | bgzip -c >"$tmp/stats.tsv.gz"
         tabix -s1 -b2 -e2 "$tmp/stats.tsv.gz"
-        columns=$(awk -F '[=,]' 'BEGIN{{s="CHROM,POS,REF,ALT"}} /^##INFO/ {{s=s ",INFO/" $3}} END{{print s}}' {input.header:q})
+        # A table column without a line in the header stays in the table and is
+        # skipped ("-") when the VCF is annotated.
+        columns=$(tabix -H "$tmp/stats.tsv.gz" | awk -F '\\t' -v hdr={input.header:q} 'BEGIN{{while ((getline line < hdr) > 0) if (split(line, f, /[=,]/) > 2 && f[1] == "##INFO") keep[f[3]]=1}} {{s="CHROM,POS,REF,ALT"; for (i=5; i<=NF; i++) s=s "," (($i in keep) ? "INFO/" $i : "-"); print s}}')
         bcftools index -o "$tmp/model.csi" {input.vcf:q}
         bcftools annotate -a "$tmp/stats.tsv.gz" -h {input.header:q} -c "$columns" {input.vcf:q}##idx##"$tmp/model.csi" -Oz -o {output.vcf:q}
         """

@@ -61,6 +61,7 @@ properties:
       missingness_population: {enum: [ALL, REFERENCE]}
       exclude_unobserved_allele: {type: boolean}
       min_r2_arrays: {type: integer, minimum: 2}
+      kinship_table_floor: {type: number, minimum: 0}
       kinship_cutoff: {type: number, minimum: 0}
       pre_maf: {type: number}
       min_stats_samples: {type: integer, minimum: 0}

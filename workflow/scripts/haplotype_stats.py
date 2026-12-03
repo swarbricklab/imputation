@@ -4,16 +4,28 @@ Read batches of VCF records. Numeric reductions run over contiguous arrays in
 NumPy. The annotation table has one row per ordered VCF allele. AC_REF/AN_REF
 are hard-call ALT/called allele counts over the selected unrelated arrays.
 R2 uses the population variance of the available haplotype dosages.
+
+The table keeps every column. The header lists only the tags written to the
+VCF's INFO: the group R2 tags are left out, because scored against WGS on
+arrays outside their own calculation they ranked errors worse than Minimac's
+R2 in every group, and the cohort tags repeat Minimac's R2 and AF.
 """
 import csv
 import gzip
 import itertools
+import json
 import math
 import re
 
 import numpy as np
 
 from qc_io import deterministic_text_gzip
+
+
+def tag_suffix(label):
+    if label == "COHORT" or label.startswith("GROUP_") or not re.fullmatch(r"[A-Za-z0-9_]+", label):
+        return "GROUP_" + label.encode("utf-8").hex()
+    return label
 
 
 def stats(values, minimum_arrays):
@@ -69,26 +81,27 @@ def write_stats(vcf, group_file, manifest, output, header, minimum_arrays, model
         ref_cols = [i for i, iid in enumerate(samples) if "REFERENCE" in groups[iid]]
         subsets = {}
         columns = ["#CHROM", "POS", "REF", "ALT"]
-        def tag(name, typ, description):
+        def tag(name, typ, description, in_vcf=True):
             columns.append(name)
-            print(f'##INFO=<ID={name},Number=1,Type={typ},Description="{description}">', file=hdr)
-        tag("AC_REF", "Integer", "Called ALT alleles in unrelated reference arrays")
-        tag("AN_REF", "Integer", "Called alleles in unrelated reference arrays")
-        tag("AF_REF", "Float", "Called ALT frequency in unrelated reference arrays, AC_REF/AN_REF")
+            if in_vcf:
+                    print(f'##INFO=<ID={name},Number=1,Type={typ},Description={json.dumps(description)}>', file=hdr)
+        tag("AC_REF", "Integer", "ALT alleles in the delivered GT of unrelated reference arrays; where GT is imputed these are the model's calls, not the probe's")
+        tag("AN_REF", "Integer", "Called alleles in the delivered GT of unrelated reference arrays; where GT is imputed these are the model's calls, not the probe's")
+        tag("AF_REF", "Float", "AC_REF/AN_REF: ALT frequency in the delivered GT of unrelated reference arrays; where GT is imputed it follows the model's calls, not the probe's")
         for p in populations:
             label, token = p["ancestry_group"], p["population"]
             if token != "ALL" and (not label or token.endswith("_ARRAYS")):
                 continue
-            name = "COHORT" if token == "ALL" else label
+            name = "COHORT" if token == "ALL" else tag_suffix(label)
             if not re.fullmatch(r"[A-Za-z0-9_]+", name) or name in subsets:
                 raise ValueError(f"Cannot form a unique VCF population tag for {name!r}")
             cols = [i for i, iid in enumerate(samples) if token in groups[iid]]
             subsets[name] = cols
             population = "all arrays" if token == "ALL" else f"unrelated reference arrays of ancestry {label}"
             suffix = f"among {len(cols)} {population}"
-            tag("NH_" + name, "Integer", "Number of callable haplotype dosages " + suffix)
-            tag("AF_HDS_" + name, "Float", "Mean haplotype dosage " + suffix)
-            tag("R2_" + name, "Float", f"Variance of HDS divided by p(1-p) {suffix}. Requires at least {minimum_arrays} complete arrays")
+            tag("NH_" + name, "Integer", "Number of callable haplotype dosages " + suffix, name != "COHORT")
+            tag("AF_HDS_" + name, "Float", "Mean haplotype dosage " + suffix, name != "COHORT")
+            tag("R2_" + name, "Float", f"Variance of HDS divided by p(1-p) {suffix}. Requires at least {minimum_arrays} complete arrays", False)
         writer = csv.writer(target, delimiter="\t", lineterminator="\n")
         writer.writerow(columns)
         while records := list(itertools.islice(source, 256)):
