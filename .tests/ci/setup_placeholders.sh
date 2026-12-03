@@ -24,6 +24,7 @@ mk .tests/integration/results/post_qc/unrelated_sample_ids.txt
 mk resources/genomes/hg38/ref_panel_QC/30x-GRCh38_NoSamplesSorted.vcf.gz
 mk resources/genomes/hg38/ref_panel_QC/30x-GRCh38_NoSamplesSorted.vcf.gz.tbi
 mk resources/genomes/hg38/ref_genome_QC/Homo_sapiens.GRCh38.dna.primary_assembly.fa
+mk resources/genomes/hg38/ref_genome_QC/Homo_sapiens.GRCh38.dna.primary_assembly.fa.fai
 mk resources/genomes/GRCh38_chr.fai
 mk resources/genomes/hg38/phasing/genetic_map/genetic_map_hg38_withX.txt.gz
 mk resources/genomes/chr_map/int2chr.txt
