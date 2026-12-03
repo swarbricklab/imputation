@@ -3,6 +3,7 @@ rule write_run_record:
         identity=rules.input_run_identity.output.identity,
         tables=[
             rules.write_array_sex_qc.output[0],
+            *rules.calibrated_x_check.output,
             metadata_csv,
             *rules.keep_qc_reports.output,
         ],
