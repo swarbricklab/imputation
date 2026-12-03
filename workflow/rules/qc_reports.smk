@@ -54,3 +54,29 @@ rule write_array_sex_qc:
         qc_reports / "arrays.imputation_qc.tsv",
     script:
         "../scripts/write_array_sex_qc.py"
+
+
+rule calibrated_x_check:
+    input:
+        pgen=rules.update_sex_ancestry.output.pgen,
+        psam=rules.update_sex_ancestry.output.psam,
+        pvar=rules.update_sex_ancestry.output.pvar,
+        ref_pgen=config["refs"]["1000g"]["pgen"],
+        ref_psam=config["refs"]["1000g"]["psam"],
+        ref_pvar=config["refs"]["1000g"]["pvar"],
+        id_map=config["deps"]["id_map"],
+        script=Path(workflow.basedir) / "scripts/calibrated_x_check.sh",
+    output:
+        report=qc_reports / "arrays.imputation_qc.calibrated_sex.tsv",
+        markers=qc_reports / "plink/calibrated_x_markers.tsv.gz",
+    params:
+        target=lambda w, input: pfx(input.pgen, ".pgen"),
+        reference=lambda w, input: pfx(input.ref_pgen, ".pgen"),
+    log:
+        logs / "plink/calibrated_x_check.log",
+    container:
+        config["containers"]["plink"]
+    shell:
+        """
+        bash {input.script:q} {params.target:q} {params.reference:q} {input.id_map:q} {output.report:q} {output.markers:q} {threads} >{log:q} 2>&1
+        """
