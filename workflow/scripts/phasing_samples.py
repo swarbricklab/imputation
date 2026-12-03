@@ -25,9 +25,9 @@ def independent_reference(candidates, pairs, cutoff):
 
 def membership(psam, id_map, unrelated, reference, groups, manifest, pairs=None, cutoff=0.0884):
     with open(id_map) as stream:
-        pairs = [row for row in csv.reader(stream, delimiter="\t")]
-    raw = dict(pairs)
-    if len(raw) != len(pairs) or len(set(raw.values())) != len(pairs):
+        mappings = [row for row in csv.reader(stream, delimiter="\t")]
+    raw = dict(mappings)
+    if len(raw) != len(mappings) or len(set(raw.values())) != len(mappings):
         raise ValueError("Array ID map must be one to one")
     with open(unrelated) as stream:
         king = {line.strip() for line in stream if line.strip()}
