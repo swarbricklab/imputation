@@ -416,7 +416,7 @@ rule eagle_prephasing:
         vcf=rules.split_by_chr.output.vcf,
         index=rules.split_by_chr.output.index,
         map_file=config["refs"]["genetic_map"],
-        phasing_file=config["refs"]["phasing"] + "chr{chr}.bcf",
+        phasing_file=Path(config["refs"]["phasing"]) / "chr{chr}.bcf",
     output:
         vcf=temp(out_dir / "eagle_prephasing/{ancestry}_chr{chr}_phased.vcf.gz"),
     log:
@@ -472,7 +472,7 @@ rule minimac_imputation:
 rule combine_vcfs_ancestry:
     input:
         vcfs=lambda wildcards: expand(
-            out_dir / "minimac_imputed/{ancestry}_chr{chr}.dose.vcf.gz",
+            (out_dir / "minimac_annotated/cohort_chr{chr}.vcf.gz" if joint_batch else out_dir / "minimac_imputed/{ancestry}_chr{chr}.dose.vcf.gz"),
             ancestry=wildcards.ancestry,
             chr=chromosomes,
         ),
