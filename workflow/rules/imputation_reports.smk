@@ -47,3 +47,34 @@ rule keep_minimac_info:
         """
 
 
+
+
+rule actual_phasing_outcomes:
+    input:
+        offered=out_dir / "split_by_chr/cohort_chr_{chr}.vcf.gz",
+        phased=out_dir / "eagle_prephasing/cohort_chr{chr}_phased.vcf.gz",
+        match=rules.measured_chromosome.output.ledger,
+    output:
+        sites=reports / "chr{chr}.phasing_outcomes.tsv.gz",
+        order=temp(collect / "chr{chr}.sample_order.txt"),
+        counts=temp(collect / "chr{chr}.counts.tsv"),
+    params:
+        mode="chromosome",
+    script:
+        "../scripts/phasing_outcomes.py"
+
+
+rule cohort_phasing_outcomes:
+    input:
+        orders=expand(rules.actual_phasing_outcomes.output.order, chr=chromosomes),
+        counts=expand(rules.actual_phasing_outcomes.output.counts, chr=chromosomes),
+        minimac=collect / "cohort/minimac_sites.txt",
+        psam=post_qc_plink / "post_qc.psam",
+        mapping=config["deps"]["id_map"],
+    output:
+        samples=reports / "arrays.imputation.phasing.tsv",
+        funnel=reports / "site_funnel.imputation.tsv",
+    params:
+        mode="cohort",
+    script:
+        "../scripts/phasing_outcomes.py"

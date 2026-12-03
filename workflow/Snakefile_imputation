@@ -40,6 +40,8 @@ include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
 joint_tables = [
     rules.modeling_samples.output[0],
+    *rules.cohort_phasing_outcomes.output,
+    *expand(rules.actual_phasing_outcomes.output.sites, chr=chromosomes),
     rules.score_common_sites.output.ledger,
     rules.score_common_sites.output.group_ledger,
     rules.phasing_populations.output.groups,
