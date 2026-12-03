@@ -37,6 +37,8 @@ include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
 joint_tables = [
     rules.score_common_sites.output.ledger,
+    rules.score_common_sites.output.group_ledger,
+    rules.phasing_populations.output.groups,
     rules.phasing_populations.output.manifest,
     *expand(rules.haplotype_stats.output, chr=chromosomes),
 ]

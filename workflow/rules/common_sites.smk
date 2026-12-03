@@ -36,6 +36,7 @@ rule score_common_sites:
     output:
         vcf=temp(out_dir / "common_sites/qualified.vcf.gz"),
         ledger=out_dir / "qc/phasing_site_selection.tsv.gz",
+        group_ledger=out_dir / "qc/phasing_reference_tests.tsv.gz",
     params:
         missing=config["params"]["snp_missing_pct"],
         hwe=config["params"]["snp_hwe"],
