@@ -7,7 +7,23 @@ import csv
 from collections import Counter
 
 
-def membership(psam, id_map, unrelated, reference, groups, manifest):
+def independent_reference(candidates, pairs, cutoff):
+    """Select a deterministic maximal unrelated set within the eligible arrays."""
+    adjacent = {iid: set() for iid in candidates}
+    with open(pairs) as stream:
+        for row in csv.DictReader(stream, delimiter="\t"):
+            a, b = row["IID1"], row["IID2"]
+            if a in candidates and b in candidates and float(row["KINSHIP"]) >= cutoff:
+                adjacent[a].add(b)
+                adjacent[b].add(a)
+    kept = set()
+    for iid in sorted(candidates, key=lambda i: (len(adjacent[i]), i)):
+        if not adjacent[iid] & kept:
+            kept.add(iid)
+    return kept
+
+
+def membership(psam, id_map, unrelated, reference, groups, manifest, pairs=None, cutoff=0.0884):
     with open(id_map) as stream:
         pairs = [row for row in csv.reader(stream, delimiter="\t")]
     raw = dict(pairs)
@@ -25,7 +41,7 @@ def membership(psam, id_map, unrelated, reference, groups, manifest):
             selected = {line.strip() for line in stream if line.strip()}
         if not selected <= raw.keys():
             raise ValueError("Unknown reference array")
-        eligible &= {raw[a] for a in selected}
+        eligible = independent_reference({raw[a] for a in selected} & samples.keys(), pairs, cutoff)
     if not eligible:
         raise ValueError("No eligible unrelated reference arrays")
     numbers = {label: "G" + str(k) for k, label in enumerate(sorted(set(samples.values())))}
@@ -49,4 +65,5 @@ def membership(psam, id_map, unrelated, reference, groups, manifest):
 if __name__ == "__main__":
     membership(snakemake.input.psam, snakemake.input.id_map, snakemake.input.unrelated,
                next(iter(snakemake.input.reference), None), snakemake.output.groups,
-               snakemake.output.manifest)
+               snakemake.output.manifest, next(iter(snakemake.input.pairs), None),
+               snakemake.params.cutoff)
