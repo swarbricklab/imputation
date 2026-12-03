@@ -69,13 +69,13 @@ rule calibrated_x_check:
     output:
         report=qc_reports / "arrays.imputation_qc.calibrated_sex.tsv",
         markers=qc_reports / "plink/calibrated_x_markers.tsv.gz",
-    params:
-        target=lambda w, input: pfx(input.pgen, ".pgen"),
-        reference=lambda w, input: pfx(input.ref_pgen, ".pgen"),
     log:
         logs / "plink/calibrated_x_check.log",
     container:
         config["containers"]["plink"]
+    params:
+        target=lambda w, input: pfx(input.pgen, ".pgen"),
+        reference=lambda w, input: pfx(input.ref_pgen, ".pgen"),
     shell:
         """
         bash {input.script:q} {params.target:q} {params.reference:q} {input.id_map:q} {output.report:q} {output.markers:q} {threads} >{log:q} 2>&1
