@@ -329,6 +329,8 @@ rule het:
             if joint_batch
             else out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz"
         ),
+        psam=post_qc_plink / "post_qc.psam",
+        group_script=Path(workflow.basedir) / "scripts/het_by_group.sh",
     output:
         tmp_vcf=temp(out_dir / "het/{ancestry}_filtered_temp.vcf"),
         inds=temp(out_dir / "het/{ancestry}_het_failed.inds"),
@@ -346,6 +348,7 @@ rule het:
         # planned this rule, and every rule after it, again over finished
         # outputs
         script=str(Path(workflow.basedir) / "scripts/filter_het.R"),
+        joint=int(joint_batch),
         het_pfx=lambda w, output: pfx(output.het, ".het"),
     # conda:
     #     "../envs/het.yaml"
@@ -354,8 +357,13 @@ rule het:
         gunzip -c {input.vcf} \
             | sed 's/^##fileformat=VCFv4.3/##fileformat=VCFv4.2/' \
                 >{output.tmp_vcf} 2>{log}
-        vcftools --vcf {output.tmp_vcf} --het --out {params.het_pfx} 2>>{log}
-        Rscript {params.script} {output.het} {output.inds} {output.passed} {output.passed_list} 2>>{log}
+        if [[ {params.joint} == 1 ]]; then
+            bash {input.group_script:q} {output.tmp_vcf:q} {input.psam:q} {params.script:q} \
+                {output.het:q} {output.inds:q} {output.passed:q} {output.passed_list:q} 2>>{log:q}
+        else
+            vcftools --vcf {output.tmp_vcf:q} --het --out {params.het_pfx:q} 2>>{log:q}
+            Rscript {params.script:q} {output.het:q} {output.inds:q} {output.passed:q} {output.passed_list:q} 2>>{log:q}
+        fi
         """
 
 
