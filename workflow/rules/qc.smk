@@ -499,37 +499,10 @@ rule pca_projection_assign:
         "../scripts/PCA_Projection_Plotting.R"
 
 
-# No samples are removed by the sex and ancestry checks: the PCA/sex-check
-# script only ever marks mismatches UPDATE, and rule update_sex_ancestry
-# corrects the annotations (sex to the genotype-inferred value, ancestry to
-# the PCA assignment). KING-flagged relatives also stay in the cohort (see
-# the comment above rule relatedness_check).
-rule separate_indivs:
-    input:
-        sexcheck=out_dir / "pca_sex_checks/check_sex_update_remove.tsv",
-    output:
-        update_sex=temp(out_dir / "separate_indivs/sex_update_indivs.tsv"),
-    log:
-        logs / "plink/separate_indivs.log",
-    container:
-        config["containers"]["plink"]
-    # conda:
-    #     "../envs/plink.yaml"
-    shell:
-        """
-        exec >{log} 2>&1
-        grep "UPDATE" {input.sexcheck} \
-            | awk 'BEGIN{{FS=OFS="\t"}}{{print($1,$2,$4)}}' \
-            | sed 's/SNPSEX/SEX/g' \
-                >{output.update_sex}
-        """
-
-
 # This rule updates the psam file to include ancestry
 rule update_psam:
     input:
         ancestry=out_dir / "pca_sex_checks/ancestry_update_remove.tsv",
-        sex=out_dir / "pca_sex_checks/check_sex_update_remove.tsv",
         psam=out_dir / "indiv_missingness/indiv_missingness.psam",
     output:
         anc_updated_psam=temp(out_dir / "pca_sex_checks/updated_psam.psam"),
@@ -563,7 +536,6 @@ rule update_sex_ancestry:
         pgen=out_dir / "update_prep/update_prep.pgen",
         pvar=out_dir / "update_prep/update_prep.pvar",
         psam=out_dir / "update_prep/update_prep.psam",
-        update_sex=out_dir / "separate_indivs/sex_update_indivs.tsv",
     output:
         pgen=final / "post_qc.pgen",
         pvar=final / "post_qc.pvar",
@@ -581,7 +553,6 @@ rule update_sex_ancestry:
         """
         plink2 --threads {threads} \
             --pfile {params.in_pfx} \
-            --update-sex {input.update_sex} \
             --make-pgen 'psam-cols='fid,parents,sex,phenos \
             --out {params.out_pfx}
         mv {params.out_pfx}.log {log}

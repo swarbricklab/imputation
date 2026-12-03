@@ -136,19 +136,15 @@ def test_keep_file_copies_or_compresses(tmp_path):
     )
 
 
-def test_keep_optional_writes_the_header_when_the_tool_wrote_nothing(tmp_path):
-    psam = tmp_path / "x.psam"
-    psam.write_text("#FID\tIID\tPAT\tMAT\tSEX\n0\tA_1\t0\t0\t2\n")
-    header = keep_reports.id_list_header(psam)
-    assert header == "#FID\tIID"
-    kept = tmp_path / "kept.mindrem.id"
-    keep_reports.keep_optional(tmp_path / "absent.mindrem.id", kept, header)
-    assert kept.read_text() == "#FID\tIID\n"
-    # When plink2 wrote the list, it is copied as it is
-    written = tmp_path / "x.mindrem.id"
-    written.write_text("#FID\tIID\n0\tA_1\n")
-    keep_reports.keep_optional(written, kept, header)
-    assert kept.read_text() == "#FID\tIID\n0\tA_1\n"
+def test_missingness_ids_use_the_two_declared_psams(tmp_path):
+    before, after, kept = (tmp_path / name for name in ("before", "after", "kept"))
+    before.write_text("#FID\tIID\tSEX\n01\tB\t1\n02\tA\t2\n")
+    after.write_text("#FID\tIID\tSEX\n02\tA\t2\n")
+    keep_reports.keep_reports({"before": before, "after": after}, {"mindrem": kept})
+    assert kept.read_text() == "#FID\tIID\n01\tB\n"
+    after.write_text("#FID\tIID\tSEX\n03\tA\t2\n")
+    with pytest.raises(ValueError, match="FID/IID"):
+        keep_reports.keep_reports({"before": before, "after": after}, {"mindrem": kept})
 
 
 def test_id_list_header_needs_an_iid_column(tmp_path):
@@ -166,10 +162,7 @@ def test_keep_reports_keeps_every_output(tmp_path):
     psam.write_text("#FID\tIID\tSEX\n0\tA_1\t2\n")
     out = {"smiss": tmp_path / "qc" / "s.smiss", "mindrem": tmp_path / "qc" / "m.id"}
     keep_reports.keep_reports(
-        {"smiss": smiss, "psam": psam},
-        out,
-        {"mindrem": tmp_path / "absent.mindrem.id"},
-        psam,
+        {"smiss": smiss, "before": psam, "after": psam}, out,
     )
     assert out["smiss"].read_text() == smiss.read_text()
     assert out["mindrem"].read_text() == "#FID\tIID\n"
