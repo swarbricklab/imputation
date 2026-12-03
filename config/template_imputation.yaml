@@ -55,7 +55,7 @@ params:
     post_maf: 0.05
     # Minimum imputation R2 (INFO score) applied in post-imputation filtering.
     post_r2: 0.8
-    # Per-genotype fields minimac4 writes into the imputed VCF.
+    # Per-genotype fields minimac4 writes into the imputed VCF. Must include GT. The workflow adds HDS.
     impute_format: "GT,DS,GP"
     # Autosomes to split by chromosome, phase and impute: integers from 1 to 22,
     # no repeats, in any order. Optional, default 1 to 22. A shorter list makes a

@@ -60,12 +60,13 @@ properties:
       phasing_batch: {enum: [joint, ancestry]}
       missingness_population: {enum: [ALL, REFERENCE]}
       exclude_unobserved_allele: {type: boolean}
+      min_r2_arrays: {type: integer, minimum: 2}
       kinship_cutoff: {type: number, minimum: 0}
       pre_maf: {type: number}
       min_stats_samples: {type: integer, minimum: 0}
       post_maf: {type: number}
       post_r2: {type: number}
-      impute_format: {type: string}
+      impute_format: {type: string, pattern: "(^|,)GT(,|$)"}
       het_remove_outliers: {type: boolean}
       chromosomes:
         description: >-
