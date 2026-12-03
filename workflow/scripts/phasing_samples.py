@@ -4,6 +4,9 @@ Use numeric group labels in bcftools tags so that arbitrary ancestry labels
 can be represented. Reference IDs are raw array IDs, while KING writes IIDs.
 """
 import csv
+import hashlib
+import json
+from pathlib import Path
 from collections import Counter
 
 
@@ -21,6 +24,23 @@ def independent_reference(candidates, pairs, cutoff):
         if not adjacent[iid] & kept:
             kept.add(iid)
     return kept
+
+
+def checked_cutoff(pairs, qc_record, explicit_cutoff, explicit_floor):
+    if qc_record:
+        record = json.loads(Path(qc_record).read_text())
+        actual = hashlib.sha256(Path(pairs).read_bytes()).hexdigest()
+        if actual != record["tables"]["plink2/relatedness_check.kin0"]["file_sha256"]:
+            raise ValueError("KING pairs file differs from the QC run record")
+        floor = float(record["parameters"]["king_table_cutoff"])
+        cutoff = float(record["parameters"]["king_cutoff"]) if explicit_cutoff is None else explicit_cutoff
+    else:
+        if explicit_cutoff is None or explicit_floor is None:
+            raise ValueError("Historical KING input requires both kinship_cutoff and kinship_table_floor")
+        floor, cutoff = explicit_floor, explicit_cutoff
+    if floor > cutoff:
+        raise ValueError("KING table reporting floor exceeds the unrelated selection cutoff")
+    return cutoff
 
 
 def membership(psam, id_map, unrelated, reference, groups, manifest, pairs=None, cutoff=0.0884):
@@ -63,7 +83,9 @@ def membership(psam, id_map, unrelated, reference, groups, manifest, pairs=None,
 
 
 if __name__ == "__main__":
+    pairs = next(iter(snakemake.input.pairs), None)
+    cutoff = checked_cutoff(pairs, next(iter(snakemake.input.qc_record), None), snakemake.params.cutoff,
+                            snakemake.params.floor) if pairs else None
     membership(snakemake.input.psam, snakemake.input.id_map, snakemake.input.unrelated,
                next(iter(snakemake.input.reference), None), snakemake.output.groups,
-               snakemake.output.manifest, next(iter(snakemake.input.pairs), None),
-               snakemake.params.cutoff)
+               snakemake.output.manifest, pairs, cutoff)
