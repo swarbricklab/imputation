@@ -138,7 +138,9 @@ rule minimac_imputation:
         # On PATH inside the image (Minimac4 1.0.2 is not on bioconda; container-only).
         minimac4="minimac4",
         chunk_length=config["params"]["chunk_length"],
-        impute_format=",".join(dict.fromkeys(config["params"]["impute_format"].split(",") + (["HDS"] if joint_batch else []))),
+        impute_format=",".join(
+            dict.fromkeys(config["params"]["impute_format"].split(",") + ["HDS"])
+        ),
         out_pfx=lambda w, output: pfx(output.vcf, ".dose.vcf.gz"),
     shell:
         """
@@ -156,7 +158,7 @@ rule minimac_imputation:
 rule combine_vcfs_ancestry:
     input:
         vcfs=lambda wildcards: expand(
-            (out_dir / "minimac_annotated/cohort_chr{chr}.vcf.gz" if joint_batch else out_dir / "minimac_imputed/{ancestry}_chr{chr}.dose.vcf.gz"),
+            out_dir / "minimac_annotated/cohort_chr{chr}.vcf.gz",
             ancestry=wildcards.ancestry,
             chr=chromosomes,
         ),
@@ -180,43 +182,9 @@ rule combine_vcfs_ancestry:
         """
 
 
-rule combine_vcfs_all:
-    input:
-        vcfs=expand(
-            out_dir / "vcf_merged_by_ancestries/{ancestry}_imputed_hg38.vcf.gz",
-            ancestry=ancestry_subsets,
-        ),
-        indices=expand(
-            out_dir / "vcf_merged_by_ancestries/{ancestry}_imputed_hg38.vcf.gz.csi",
-            ancestry=ancestry_subsets,
-        ),
-    output:
-        combined=temp(out_dir / "vcf_all_merged/imputed_hg38.vcf.gz"),
-        ind=temp(out_dir / "vcf_all_merged/imputed_hg38.vcf.gz.csi"),
-    log:
-        logs / "combine_vcfs_all.log",
-    container:
-        config["containers"]["bcftools"]
-    params:
-        n_groups=lambda w, input: len(input.vcfs),
-    # conda:
-    #     "../envs/bcftools.yaml"
-    shell:
-        """
-        # bcftools merge stops when given one file. With one ancestry group,
-        # that group's file already holds every array and is copied unchanged
-        if [[ {params.n_groups} -gt 1 ]]; then
-            bcftools merge -Oz {input.vcfs} >{output.combined} 2>{log}
-        else
-            cp {input.vcfs} {output.combined} 2>{log}
-        fi
-        bcftools index {output.combined} >>{log} 2>&1
-        """
-
-
 rule restore_vcf_header:
     input:
-        vcf=out_dir / "vcf_all_merged/imputed_hg38.vcf.gz",
+        vcf=out_dir / "vcf_merged_by_ancestries/cohort_imputed_hg38.vcf.gz",
         id_map=config["deps"]["id_map"],
     output:
         reheadered=temp(out_dir / "restore_header/imputed_hg38.vcf.gz"),
@@ -251,7 +219,6 @@ rule get_preimpute_XY:
         input_idx=temp(out_dir / "preimpute_input.vcf.gz.csi"),
         pre_XY=temp(out_dir / "preimpute_XY.vcf.gz"),
         pre_XY_idx=temp(out_dir / "preimpute_XY.vcf.gz.csi"),
-
     log:
         logs / "preimpute_XY.log",
     container:

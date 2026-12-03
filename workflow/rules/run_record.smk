@@ -50,7 +50,6 @@ else:
     run_params = {
         key: given_params[key]
         for key in (
-            "pre_maf",
             "snp_missing_pct",
             "snp_hwe",
             "chunk_length",
@@ -63,19 +62,15 @@ else:
         chromosomes=chromosomes,
         min_stats_samples=int(given_params.get("min_stats_samples", 50)),
         het_remove_outliers=bool(given_params.get("het_remove_outliers", False)),
-        phasing_batch=given_params.get("phasing_batch", "joint"),
         missingness_population=given_params.get("missingness_population", "ALL"),
         exclude_unobserved_allele=bool(
             given_params.get("exclude_unobserved_allele", True)
         ),
         min_r2_arrays=max(2, int(given_params.get("min_r2_arrays", 2))),
     )
-    # minimac_imputation adds HDS for the joint batch.
+    # minimac_imputation adds HDS.
     run_params["impute_format"] = ",".join(
-        dict.fromkeys(
-            run_params["impute_format"].split(",")
-            + (["HDS"] if run_params["phasing_batch"] == "joint" else [])
-        )
+        dict.fromkeys(run_params["impute_format"].split(",") + ["HDS"])
     )
     if config["deps"].get("reference_arrays"):
         run_params["kinship_cutoff"] = given_params.get("kinship_cutoff")
@@ -106,11 +101,7 @@ else:
         min_stats_samples=int(record_settings.get("min_stats_samples", 50)),
         het_remove_outliers=bool(record_settings.get("het_remove_outliers", False)),
     )
-    for suffix, kind in (("psam", "table"),):
-        record_inputs["post_qc_" + suffix] = (
-            post_qc_plink / ("post_qc." + suffix),
-            kind,
-        )
+    record_inputs["post_qc_psam"] = (post_qc_plink / "post_qc.psam", "table")
     if config["deps"].get("reference_arrays"):
         if "kinship_table_floor" not in config["params"]:
             # Only the values phasing_populations reads from QC's record.
@@ -137,7 +128,7 @@ else:
         "hg38_chr_fai": "rows",
     }
     for role, path in config["refs"].items():
-        if role not in ("impute", "phasing", "vcf", "chain", "hg38_int_fa"):
+        if role not in ("impute", "phasing", "vcf", "chain"):
             record_inputs["reference_" + role] = (path, kinds.get(role, "binary"))
     for chrom in chromosomes:
         record_inputs["phasing_chr" + str(chrom)] = (
