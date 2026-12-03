@@ -28,3 +28,4 @@ rule all:
         unrelated=final / "unrelated_sample_ids.txt",
         reports=rules.keep_qc_reports.output,
         arrays=rules.write_array_sex_qc.output,
+        calibrated=rules.calibrated_x_check.output,
