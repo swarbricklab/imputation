@@ -22,6 +22,7 @@ properties:
   deps:
     type: object
     properties:
+      reference_arrays: {type: string}
       input_vcf: {type: string}
       post_qc_plink: {type: string}
       id_map: {type: string}
@@ -56,6 +57,8 @@ properties:
       snp_hwe: {type: number}
       chunk_length: {type: integer}
       phasing_batch: {enum: [joint, ancestry]}
+      missingness_population: {enum: [ALL, REFERENCE]}
+      exclude_unobserved_allele: {type: boolean}
       pre_maf: {type: number}
       min_stats_samples: {type: integer, minimum: 0}
       post_maf: {type: number}

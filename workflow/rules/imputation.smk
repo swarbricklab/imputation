@@ -324,7 +324,7 @@ rule filter_preimpute_vcf:
 
 rule het:
     input:
-        vcf=out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz",
+        vcf=(rules.select_common_sites.output.vcf if joint_batch else out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz"),
     output:
         tmp_vcf=temp(out_dir / "het/{ancestry}_filtered_temp.vcf"),
         inds=temp(out_dir / "het/{ancestry}_het_failed.inds"),
@@ -358,7 +358,7 @@ rule het:
 rule het_filter:
     input:
         passed_list=out_dir / "het/{ancestry}_het_passed.txt",
-        vcf=out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz",
+        vcf=(rules.select_common_sites.output.vcf if joint_batch else out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz"),
     output:
         vcf=temp(out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz"),
         index=temp(out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz.csi"),
@@ -454,7 +454,7 @@ rule minimac_imputation:
         # On PATH inside the image (Minimac4 1.0.2 is not on bioconda; container-only).
         minimac4="minimac4",
         chunk_length=config["params"]["chunk_length"],
-        impute_format=config["params"]["impute_format"],
+        impute_format=",".join(dict.fromkeys(config["params"]["impute_format"].split(",") + (["HDS"] if joint_batch else []))),
         out_pfx=lambda w, output: pfx(output.vcf, ".dose.vcf.gz"),
     shell:
         """
