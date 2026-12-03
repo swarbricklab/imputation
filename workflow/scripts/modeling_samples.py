@@ -24,4 +24,4 @@ def write(psam, mapping, passed, removal, output):
 
 
 if __name__ == "__main__":
-    write(snakemake.input.psam, snakemake.input.mapping, snakemake.input.passed, snakemake.params.remove, snakemake.output[0])
+    write(snakemake.input.psam, snakemake.input.mapping, snakemake.input.passed, snakemake.params.remove_outliers, snakemake.output[0])
