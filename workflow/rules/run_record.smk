@@ -40,11 +40,7 @@ else:
         min_stats_samples=int(record_settings.get("min_stats_samples", 50)),
         het_remove_outliers=bool(record_settings.get("het_remove_outliers", False)),
     )
-    for suffix, kind in (("psam", "table"), ("pvar", "vcf"), ("pgen", "binary")):
-        record_inputs["post_qc_" + suffix] = (
-            post_qc_plink / ("post_qc." + suffix),
-            kind,
-        )
+    record_inputs["post_qc_psam"] = (post_qc_plink / "post_qc.psam", "table")
     if config["deps"].get("reference_arrays"):
         if "kinship_table_floor" not in config["params"]:
             record_inputs["kinship_qc_record"] = (
@@ -70,7 +66,7 @@ else:
         "hg38_chr_fai": "rows",
     }
     for role, path in config["refs"].items():
-        if role not in ("impute", "phasing"):
+        if role not in ("impute", "phasing", "vcf", "chain"):
             record_inputs["reference_" + role] = (path, kinds.get(role, "binary"))
     for chrom in chromosomes:
         record_inputs["phasing_chr" + str(chrom)] = (
@@ -82,10 +78,6 @@ else:
             "binary",
         )
     record_container_roles = [
-        "plink",
-        "crossmap",
-        "genotypeharmonizer",
-        "plink_bcftools",
         "bcftools",
         "het",
         "eagle",
