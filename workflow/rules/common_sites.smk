@@ -17,11 +17,21 @@ rule phasing_populations:
             if config["deps"].get("reference_arrays")
             else []
         ),
+        # The cut-offs and the kinship digest are checked against QC's record.
+        # The record also holds the module commit, so its time must not make
+        # phasing stale; a changed kinship table still does.
+        qc_record=(
+            [ancient(post_qc_plink / "qc/run.json")]
+            if config["deps"].get("reference_arrays")
+            and "kinship_table_floor" not in config["params"]
+            else []
+        ),
     output:
         groups=out_dir / "qc/phasing_population_members.tsv",
         manifest=out_dir / "qc/phasing_populations.tsv",
     params:
-        cutoff=config["params"].get("kinship_cutoff", 0.0884),
+        cutoff=config["params"].get("kinship_cutoff"),
+        floor=config["params"].get("kinship_table_floor"),
     script:
         "../scripts/phasing_samples.py"
 

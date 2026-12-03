@@ -8,12 +8,19 @@ R2 uses the population variance of the available haplotype dosages.
 import csv
 import gzip
 import itertools
+import json
 import math
 import re
 
 import numpy as np
 
 from qc_io import deterministic_text_gzip
+
+
+def tag_suffix(label):
+    if label == "COHORT" or label.startswith("GROUP_") or not re.fullmatch(r"[A-Za-z0-9_]+", label):
+        return "GROUP_" + label.encode("utf-8").hex()
+    return label
 
 
 def stats(values, minimum_arrays):
@@ -71,15 +78,15 @@ def write_stats(vcf, group_file, manifest, output, header, minimum_arrays, model
         columns = ["#CHROM", "POS", "REF", "ALT"]
         def tag(name, typ, description):
             columns.append(name)
-            print(f'##INFO=<ID={name},Number=1,Type={typ},Description="{description}">', file=hdr)
-        tag("AC_REF", "Integer", "Called ALT alleles in unrelated reference arrays")
-        tag("AN_REF", "Integer", "Called alleles in unrelated reference arrays")
-        tag("AF_REF", "Float", "Called ALT frequency in unrelated reference arrays, AC_REF/AN_REF")
+            print(f'##INFO=<ID={name},Number=1,Type={typ},Description={json.dumps(description)}>', file=hdr)
+        tag("AC_REF", "Integer", "ALT alleles in the delivered GT of unrelated reference arrays; where GT is imputed these are the model's calls, not the probe's")
+        tag("AN_REF", "Integer", "Called alleles in the delivered GT of unrelated reference arrays; where GT is imputed these are the model's calls, not the probe's")
+        tag("AF_REF", "Float", "AC_REF/AN_REF: ALT frequency in the delivered GT of unrelated reference arrays; where GT is imputed it follows the model's calls, not the probe's")
         for p in populations:
             label, token = p["ancestry_group"], p["population"]
             if token != "ALL" and (not label or token.endswith("_ARRAYS")):
                 continue
-            name = "COHORT" if token == "ALL" else label
+            name = "COHORT" if token == "ALL" else tag_suffix(label)
             if not re.fullmatch(r"[A-Za-z0-9_]+", name) or name in subsets:
                 raise ValueError(f"Cannot form a unique VCF population tag for {name!r}")
             cols = [i for i, iid in enumerate(samples) if token in groups[iid]]
