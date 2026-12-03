@@ -5,15 +5,17 @@ rule subset_psam_by_ancestry:
         keep=temp(out_dir / "subset_ancestry/{ancestry}_individuals.psam"),
     log:
         logs / "subset_psam_by_ancestry/subset_{ancestry}.log",
+    params:
+        joint=int(joint_batch),
     shell:
         """
         # Keep the rows whose Provided_Ancestry column, found by its header
         # name, equals the group. A match anywhere in the row would also keep
         # an array of another group whose id contains the group's code. Like
         # the grep this replaces, it fails when no row matches
-        awk -F'\t' -v group={wildcards.ancestry:q} '
+        awk -F'\t' -v joint={params.joint} -v group={wildcards.ancestry:q} '
             NR == 1 {{for (i = 1; i <= NF; i++) if ($i == "Provided_Ancestry") col = i; next}}
-            col && $col == group {{print; n++}}
+            col && (joint || $col == group) {{print; n++}}
             END {{exit (n == 0)}}
         ' {input.psam} >{output.keep} 2>{log}
         """
