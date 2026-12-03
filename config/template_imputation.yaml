@@ -46,7 +46,7 @@ params:
     # the missingness filter only. Default 50, a rule of thumb: see README.md
     # ("Related samples").
     min_stats_samples: 50
-    # Default false. true drops arrays over 3 SD from their batch's mean heterozygosity rate.
+    # Default false. true drops arrays over 3 SD from their group's mean heterozygosity rate.
     het_remove_outliers: false
     # Minimum MAF applied in post-imputation filtering. 0.05 reproduces the retired
     # .sif / upstream (which hard-coded MAF >= 0.05 here). 0.01 is a planned, more
