@@ -38,7 +38,7 @@ rule phasing_populations:
 
 rule tag_common_sites:
     input:
-        vcf=out_dir / "vcf_fixref_hg38/cohort_fixref_hg38.vcf.gz",
+        vcf=rules.combine_measured.output.vcf,
         groups=rules.phasing_populations.output.groups,
     output:
         temp(out_dir / "common_sites/tagged.vcf.gz"),

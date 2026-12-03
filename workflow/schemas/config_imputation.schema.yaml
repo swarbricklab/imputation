@@ -49,7 +49,7 @@ properties:
       int2chr: {type: string}
       chr2int: {type: string}
       chain: {type: string}
-    required: [vcf, hg38_int_fa, hg38_chr_fai, genetic_map, phasing, impute, bed, int2chr, chr2int, chain]
+    required: [hg38_chr_fai, genetic_map, phasing, impute, bed, int2chr, chr2int]
     additionalProperties: false
   params:
     type: object

@@ -23,10 +23,10 @@ imputation = out_dir
 chromosomes = sorted(int(c) for c in config["params"].get("chromosomes", range(1, 23)))
 
 psam = pd.read_csv(post_qc_plink / "post_qc.psam", sep="\t", dtype=str)
-joint_batch = config["params"].get("phasing_batch", "joint") == "joint"
-ancestry_subsets = (
-    ["cohort"] if joint_batch else sorted(psam["Provided_Ancestry"].unique())
-)
+if config["params"].get("phasing_batch", "joint") != "joint":
+    raise ValueError("The measured hg38 workflow requires joint phasing")
+joint_batch = True
+ancestry_subsets = ["cohort"] if joint_batch else sorted(psam["Provided_Ancestry"].unique())
 
 
 record_workflow = "imputation"
@@ -34,20 +34,20 @@ record_workflow = "imputation"
 
 include: "rules/common.smk"
 include: "rules/run_record.smk"
+include: "rules/measured_handoff.smk"
 include: "rules/common_sites.smk"
 include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
-
-
 joint_tables = [
     rules.modeling_samples.output[0],
     rules.score_common_sites.output.ledger,
     rules.score_common_sites.output.group_ledger,
     rules.phasing_populations.output.groups,
+    *expand(rules.measured_chromosome.output.ledger, chr=chromosomes),
     rules.phasing_populations.output.manifest,
     *expand(rules.haplotype_stats.output, chr=chromosomes),
 ]
-imputation_tables = joint_tables if joint_batch else []
+imputation_tables = joint_tables
 
 
 include: "rules/imputation_record.smk"

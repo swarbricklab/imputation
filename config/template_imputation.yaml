@@ -77,9 +77,10 @@ params:
     impute_format: "GT,DS,GP"
     # Autosomes to split by chromosome, phase and impute: integers from 1 to 22,
     # no repeats, in any order. Optional, default 1 to 22. A shorter list makes a
-    # smaller run for a test or a first look. The steps before the split still
-    # read every autosome, and chrX and chrY are copied from deps.input_vcf
-    # whatever the list holds. Set the list in a config file: --config passes it
+    # smaller run for a test or a first look. The measured calls are read for the
+    # listed autosomes only, so each array's heterozygosity rate differs from a
+    # full run's. chrX and chrY are copied from deps.input_vcf whatever the list
+    # holds. Set the list in a config file: --config passes it
     # as text, which the schema refuses, and a second --configfile flag replaces
     # the first. For a one-off list, give two files to one flag:
     # --configfile <this config> chromosomes.yaml

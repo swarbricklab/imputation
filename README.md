@@ -154,11 +154,9 @@ public version:
 
 | Step | Tool | Version |
 |------|------|---------|
-| VCF manipulation, reference fixing (`+fixref`) | `bcftools` | 1.10.2 |
+| VCF manipulation | `bcftools` | 1.10.2 |
 | QC, ancestry, format conversion | `plink` / `plink2` | 1.90b6.21 / 2.00a3.7 |
-| Missingness, heterozygosity, site filtering | `vcftools` | 0.1.16 |
-| Liftover hg19 → GRCh38 | `CrossMap` | 0.6.5 |
-| Strand/allele harmonisation | `GenotypeHarmonizer` | 1.4.23 |
+| Heterozygosity, site filtering | `vcftools` | 0.1.16 |
 | Phasing | `Eagle` | 2.4.1 |
 | Imputation | `Minimac4` | 1.0.2 |
 | Het filter + ancestry-PCA plotting (R scripts) | `R` (`r-base`) | 4.3 |
@@ -172,8 +170,8 @@ Versions are pinned to those the upstream monolithic `.sif` shipped — see
 > from a pinned, public per-rule OCI image under
 > [`ghcr.io/swarbricklab`](https://github.com/orgs/swarbricklab/packages) (built with
 > [absconda](https://github.com/swarbricklab/absconda)), selected via the `containers:` map in the config; run with
-> `--use-singularity` (the bundled `nci` profile already does). GenotypeHarmonizer and
-> Minimac4 (no bioconda package) are baked into their images; the reheader step uses
+> `--use-singularity` (the bundled `nci` profile already does). Minimac4 (no bioconda
+> package) is baked into its image; the reheader step uses
 > the public `quay.io/biocontainers/bcftools:1.21` image.
 
 ## Reference data and provenance
@@ -224,8 +222,7 @@ sc-eQTLGen sources, as requested by the WG1 authors:**
 - Neavin *et al.* (2024), *Genome Biology* — **Demuxafy**, the downstream
   demultiplexing framework these SNP profiles feed.
 - The reference panels and tools above per their own citation requirements
-  (1000 Genomes Project; Minimac4; Eagle; plink; bcftools; GenotypeHarmonizer;
-  CrossMap).
+  (1000 Genomes Project; Minimac4; Eagle; plink; bcftools).
 
 See `CITATION.cff` for how to cite this workflow itself.
 
@@ -264,13 +261,12 @@ others, so a config without them runs as before:
 | `params.chromosomes` | 1 to 22 | Autosomes to split by chromosome, phase and impute, as integers without repeats |
 
 A shorter `chromosomes` list makes a smaller run, for a test or a first look.
-Only the steps per chromosome follow the list, which are the split by
-chromosome, Eagle, Minimac4 and the join of each ancestry batch. The steps
-before the split still read every autosome, so each array's heterozygosity
-rate is computed as in a full run. chrX and chrY are not imputed. Their records
-are copied from `deps.input_vcf` whatever the list holds, so a run with
-`chromosomes: [20, 21, 22]` writes chr20, chr21 and chr22 and the same chrX and
-chrY records as a full run.
+The measured calls are read for the listed autosomes only, so site selection,
+each array's heterozygosity rate, phasing and imputation see those autosomes
+alone, and the heterozygosity rate differs from a full run's. chrX and chrY
+are not imputed. Their records are copied from `deps.input_vcf` whatever the
+list holds, so a run with `chromosomes: [20, 21, 22]` writes chr20, chr21 and
+chr22 and the same chrX and chrY records as a full run.
 
 Set `chromosomes` in a config file. Snakemake 7 reads a value given with
 `--config` as text, so `--config 'params={chromosomes: [21, 22]}'` stops at start
