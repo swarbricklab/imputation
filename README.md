@@ -14,7 +14,7 @@ them for single-cell demultiplexing by quality-controlling the calls and
 
 It contains two workflows that run in sequence:
 
-1. **QC** (`Snakefile_qc`, `rules/qc.smk`) — filters samples (missingness),
+1. **QC** (`Snakefile_qc`, `rules/qc.smk`) — flags sample missingness,
    flags related samples, checks reported sex, and assigns ancestry by
    comparison against a 1000 Genomes reference.
 2. **Imputation** (`Snakefile_imputation`, `rules/imputation.smk`) — matches measured
@@ -53,7 +53,8 @@ assign cells to donors in multiplexed 10x Chromium pools.
     pair is related (KING `--king-cutoff`); used downstream for variant statistics.
   - `derived_sample_metadata.csv` — per-sample sex, inferred ancestry, kinship
     group and genotyping call rate.
-- **Imputation**: imputed, filtered SNP profiles ready for Demuxafy.
+- **Imputation** writes indexed `imputed_wide.hg38.vcf.gz` and `imputed_filtered.hg38.vcf.gz`. The wide parent includes every modeled allele and measured-only alleles on the selected autosomes, X, Y and mitochondrial chromosomes. Where the ordered REF and ALT match, the parent takes the modeled record and retains its GP and DS. An unmatched measured record carries `MEASURED_ONLY`, including its original GT, missing calls and ploidy. An exon overlap sets `EXON=1`. The child selects biallelic SNPs with `EXON=1 && (MEASURED_ONLY=1 || IMPUTED=0 || (MAF >= post_maf && R2 > post_r2))`. Thus a modeled record that carries both TYPED and IMPUTED still needs the numerical cut. The parent hash, size, sample count and record count are in `qc/run.json`.
+- `low_call_rate` in the per-array QC metadata reports whether the fraction of missing calls exceeds `indiv_missingness_mind`. The default retains these arrays. Use `remove_low_call_rate_arrays: true` for the historical removal policy.
 
 ### QC reports
 
