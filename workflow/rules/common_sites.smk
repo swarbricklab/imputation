@@ -14,15 +14,27 @@ rule phasing_populations:
         "../scripts/phasing_samples.py"
 
 
-rule select_common_sites:
+rule tag_common_sites:
     input:
         vcf=out_dir / "vcf_fixref_hg38/cohort_fixref_hg38.vcf.gz",
         groups=rules.phasing_populations.output.groups,
-        manifest=rules.phasing_populations.output.manifest,
-        script=Path(workflow.basedir) / "scripts/select_common_sites.py",
     output:
-        vcf=temp(out_dir / "common_sites/cohort.vcf.gz"),
-        index=temp(out_dir / "common_sites/cohort.vcf.gz.csi"),
+        temp(out_dir / "common_sites/tagged.vcf.gz"),
+    container:
+        config["containers"]["bcftools"]
+    shell:
+        """
+        export BCFTOOLS_PLUGINS="$CONDA_PREFIX/libexec/bcftools"
+        bcftools view -m2 -M2 {input.vcf:q} -Ou | bcftools +fill-tags -Oz -o {output:q} -- -S {input.groups:q} -t AN,AC,NS,HWE
+        """
+
+
+rule score_common_sites:
+    input:
+        vcf=rules.tag_common_sites.output[0],
+        manifest=rules.phasing_populations.output.manifest,
+    output:
+        vcf=temp(out_dir / "common_sites/qualified.vcf.gz"),
         ledger=out_dir / "qc/phasing_site_selection.tsv.gz",
     params:
         missing=config["params"]["snp_missing_pct"],
@@ -30,12 +42,21 @@ rule select_common_sites:
         minimum=config["params"].get("min_stats_samples", 50),
         denominator=config["params"].get("missingness_population", "ALL"),
         unobserved=int(config["params"].get("exclude_unobserved_allele", True)),
+    script:
+        "../scripts/select_common_sites.py"
+
+
+rule select_common_sites:
+    input:
+        rules.score_common_sites.output.vcf,
+    output:
+        vcf=temp(out_dir / "common_sites/cohort.vcf.gz"),
+        index=temp(out_dir / "common_sites/cohort.vcf.gz.csi"),
     container:
         config["containers"]["bcftools"]
     shell:
         """
-        export BCFTOOLS_PLUGINS="$CONDA_PREFIX/libexec/bcftools"
-        bcftools view -m2 -M2 {input.vcf:q} -Ou             | bcftools +fill-tags -Ov -- -S {input.groups:q} -t AN,AC,NS,HWE             | python3 {input.script:q} --manifest {input.manifest:q} --ledger {output.ledger:q}                 --missing {params.missing} --hwe {params.hwe} --minimum {params.minimum}                 --denominator {params.denominator:q} --unobserved {params.unobserved}             | bcftools norm -d exact -Oz -o {output.vcf:q}
+        bcftools norm -d exact -Oz -o {output.vcf:q} {input:q}
         bcftools index {output.vcf:q}
         """
 
@@ -68,6 +89,7 @@ rule annotate_haplotype_stats:
         trap 'rm -rf "$tmp"' EXIT
         gzip -cd {input.stats:q} | bgzip -c >"$tmp/stats.tsv.gz"
         tabix -s1 -b2 -e2 "$tmp/stats.tsv.gz"
-        columns=$(gzip -cd {input.stats:q} | awk 'NR==1 {{s="CHROM,POS,REF,ALT"; for(i=5;i<=NF;i++)s=s ",INFO/" $i; print s}}')
-        bcftools annotate -a "$tmp/stats.tsv.gz" -h {input.header:q} -c "$columns" {input.vcf:q} -Oz -o {output.vcf:q}
+        columns=$(awk -F '[=,]' 'BEGIN{{s="CHROM,POS,REF,ALT"}} /^##INFO/ {{s=s ",INFO/" $3}} END{{print s}}' {input.header:q})
+        bcftools index -o "$tmp/model.csi" {input.vcf:q}
+        bcftools annotate -a "$tmp/stats.tsv.gz" -h {input.header:q} -c "$columns" {input.vcf:q}##idx##"$tmp/model.csi" -Oz -o {output.vcf:q}
         """
