@@ -34,13 +34,10 @@ params:
     snp_hwe: 1.0e-6
     # length in Mb for minimac4 imputation chunks (20 by default)
     chunk_length: 40
-    # Minimum MAF (=Minor Allele Frequency) applied in preimputation filtering
-    pre_maf:  0.0
-    # Minimum number of unrelated samples an ancestry batch needs before the
-    # pre-imputation HWE and MAF filters are applied to it; smaller batches get
-    # the missingness filter only. Default 50, a rule of thumb: see README.md
-    # ("Related samples"). The test
-    # fixture is tiny, so 1 keeps the statistics path exercised.
+    # The default tests for an allele unobserved in unrelated reference arrays.
+    exclude_unobserved_allele: true
+    missingness_population: ALL
+    # Minimum callable unrelated reference arrays for an ancestry-specific HWE test.
     min_stats_samples: 1
     # Minimum MAF applied in post-imputation filtering. 0.05 reproduces the retired
     # .sif / upstream (which hard-coded MAF >= 0.05 here). 0.01 is a planned, more
