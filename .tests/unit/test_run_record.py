@@ -142,3 +142,19 @@ def test_headerless_tables_count_every_line(tmp_path):
     finish(job)
     tables = json.loads((qc / "run.json").read_text())["tables"]
     assert [tables[n]["n_rows"] for n in (members.name, header.name, table.name)] == [2, 1, 1]
+
+
+def test_qc_record_enters_identity_by_what_phasing_reads(tmp_path):
+    from run_record import qc_kinship
+
+    record = tmp_path / "run.json"
+    facts = {"parameters": {"king_cutoff": 0.0884, "king_table_cutoff": 0.0442, "ld_prune": "50 5 0.5"},
+             "tables": {"plink2/relatedness_check.kin0": {"file_sha256": "abc"}}}
+    record.write_text(json.dumps(dict(facts, git_commit="one", host_versions={"python": "3.11.0"})))
+    first = qc_kinship(record)
+    assert first == {"kinship_table_sha256": "abc", "king_cutoff": 0.0884, "king_table_cutoff": 0.0442}
+    record.write_text(json.dumps(dict(facts, git_commit="two", host_versions={"python": "3.12.1"})))
+    assert qc_kinship(record) == first
+    facts["parameters"]["king_cutoff"] = 0.177
+    record.write_text(json.dumps(facts))
+    assert qc_kinship(record) != first

@@ -40,6 +40,14 @@ def file_facts(path, kind):
     return facts
 
 
+def qc_kinship(path):
+    """What the reference selection reads from QC's record: the KING table's digest and the two cut-offs."""
+    record = json.loads(Path(path).read_text())
+    return {"kinship_table_sha256": record["tables"]["plink2/relatedness_check.kin0"]["file_sha256"],
+            "king_cutoff": record["parameters"]["king_cutoff"],
+            "king_table_cutoff": record["parameters"]["king_table_cutoff"]}
+
+
 def host_versions():
     """Versions of the Python packages that run the workflow; not part of run_id."""
     versions = {"python": platform.python_version()}
@@ -52,7 +60,7 @@ def host_versions():
 
 
 def collect_identity(job):
-    inputs = {role: file_facts(path, kind) for role, kind, path in
+    inputs = {role: qc_kinship(path) if kind == "qc_kinship" else file_facts(path, kind) for role, kind, path in
               zip(job.params.labels, job.params.kinds, job.input.files)}
     tools = {}
     for role, probe in zip(job.params.containers, job.input.versions):
