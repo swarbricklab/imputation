@@ -1,5 +1,5 @@
 """Select common markers from the VCF annotated by bcftools +fill-tags."""
-import argparse
+import gzip
 import csv
 from qc_io import deterministic_text_gzip
 import sys
@@ -44,11 +44,5 @@ def select(stream, output, manifest, ledger, missing, hwe, minimum, denominator,
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    for name in ("manifest", "ledger", "denominator"):
-        parser.add_argument("--" + name, required=True)
-    parser.add_argument("--missing", type=float, required=True)
-    parser.add_argument("--hwe", type=float, required=True)
-    parser.add_argument("--minimum", type=int, required=True)
-    parser.add_argument("--unobserved", type=int, choices=[0, 1], required=True)
-    select(sys.stdin, sys.stdout, **vars(parser.parse_args()))
+    with gzip.open(snakemake.input.vcf, "rt") as stream, deterministic_text_gzip(snakemake.output.vcf) as dest:
+        select(stream, dest, snakemake.input.manifest, snakemake.output.ledger, **dict(snakemake.params.items()))
