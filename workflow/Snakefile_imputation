@@ -32,6 +32,7 @@ record_workflow = "imputation"
 
 include: "rules/common.smk"
 include: "rules/run_record.smk"
+include: "rules/common_sites.smk"
 include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
 include: "rules/imputation_record.smk"
