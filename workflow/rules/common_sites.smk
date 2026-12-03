@@ -4,6 +4,9 @@ rule phasing_populations:
         unrelated=post_qc_plink / "unrelated_sample_ids.txt",
         id_map=config["deps"]["id_map"],
         reference=[config["deps"]["reference_arrays"]] if config["deps"].get("reference_arrays") else [],
+        pairs=[config["deps"].get("kinship_pairs", post_qc_plink / "qc/plink2/relatedness_check.kin0")] if config["deps"].get("reference_arrays") else [],
+    params:
+        cutoff=config["params"].get("kinship_cutoff", 0.0884),
     output:
         groups=temp(out_dir / "common_sites/sample_groups.tsv"),
         manifest=out_dir / "qc/phasing_populations.tsv",

@@ -22,6 +22,7 @@ properties:
   deps:
     type: object
     properties:
+      kinship_pairs: {type: string}
       reference_arrays: {type: string}
       input_vcf: {type: string}
       post_qc_plink: {type: string}
@@ -59,6 +60,7 @@ properties:
       phasing_batch: {enum: [joint, ancestry]}
       missingness_population: {enum: [ALL, REFERENCE]}
       exclude_unobserved_allele: {type: boolean}
+      kinship_cutoff: {type: number, minimum: 0}
       pre_maf: {type: number}
       min_stats_samples: {type: integer, minimum: 0}
       post_maf: {type: number}

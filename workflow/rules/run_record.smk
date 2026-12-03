@@ -95,6 +95,9 @@ else:
             post_qc_plink / ("post_qc." + suffix),
             kind,
         )
+    if config["deps"].get("reference_arrays"):
+        record_inputs["reference_arrays"] = (config["deps"]["reference_arrays"], "rows")
+        record_inputs["kinship_pairs"] = (config["deps"].get("kinship_pairs", post_qc_plink / "qc/plink2/relatedness_check.kin0"), "table")
     record_inputs["unrelated_sample_ids"] = (
         post_qc_plink / "unrelated_sample_ids.txt",
         "rows",
