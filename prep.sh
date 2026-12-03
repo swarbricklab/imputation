@@ -100,6 +100,8 @@ def leaves(x):
         for v in x: yield from leaves(v)
     elif isinstance(x, str):
         yield x
+if "impute" in d.get("refs", {}):
+    d["refs"] = {k: v for k, v in d["refs"].items() if k not in {"chain", "vcf"}}
 for sec in ("deps", "refs"):
     for p in leaves(d.get(sec) or {}):
         print(p)
@@ -112,30 +114,6 @@ PY
         else bad "missing: $p -- 'dvc pull' + './prep.sh' (unpack), or check the path"; fi
     done <<< "$paths"
     echo
-
-    # 3. Liftover chain (only relevant to the imputation stage, which sets refs.impute).
-    if python3 - "$configfile" <<'PY'
-import sys, yaml
-d = yaml.safe_load(open(sys.argv[1])) or {}
-sys.exit(0 if (d.get("refs") or {}).get("impute") else 1)
-PY
-    then
-        echo "Liftover chain (imputation stage):"
-        # The chain refs.chain names, which CrossMap reads. A consumer can keep
-        # it anywhere; the module's own copy is
-        # resources/liftover/GRCh37_to_GRCh38.chain.gz.
-        local chain
-        chain="$(python3 - "$configfile" <<'PY'
-import sys, yaml
-d = yaml.safe_load(open(sys.argv[1])) or {}
-print((d.get("refs") or {}).get("chain") or "")
-PY
-)"
-        if [[ -z "$chain" ]]; then bad "refs.chain is not set in $configfile"
-        elif [[ -s "$chain" ]]; then ok "$chain"
-        else bad "missing or empty: $chain -- check refs.chain, or 'dvc pull resources/liftover/GRCh37_to_GRCh38.chain.gz.dvc' for the module's copy"; fi
-        echo
-    fi
 
     if [[ "$fails" -eq 0 ]]; then
         echo "Preflight OK: all inputs, references and tools are in place."

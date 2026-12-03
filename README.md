@@ -17,8 +17,8 @@ It contains two workflows that run in sequence:
 1. **QC** (`Snakefile_qc`, `rules/qc.smk`) — filters samples (missingness),
    flags related samples, checks reported sex, and assigns ancestry by
    comparison against a 1000 Genomes reference.
-2. **Imputation** (`Snakefile_imputation`, `rules/imputation.smk`) — lifts the
-   genotypes to GRCh38, harmonises and fixes reference alleles, phases, imputes
+2. **Imputation** (`Snakefile_imputation`, `rules/imputation.smk`) — matches measured
+   GRCh38 alleles to the phasing reference, phases one cohort, imputes
    missing variants against a 1000 Genomes reference panel, and filters the
    result (MAF, imputation R², exonic regions) to produce SNP profiles.
 
@@ -41,7 +41,7 @@ assign cells to donors in multiplexed 10x Chromium pools.
 
 ## Inputs (from `genotyping`)
 
-- **VCF** — genotype calls for all samples (hg19 for QC; hg38 for imputation, used only for chrX/chrY)
+- **VCF** — genotype calls for all samples (hg19 for QC; hg38 for imputation on all measured chromosomes)
 - **psam** — a sample description file for `plink`
 - **id map** — maps original sample ids to the `plink`-safe ids in the `.psam`
 
@@ -59,8 +59,7 @@ assign cells to donors in multiplexed 10x Chromium pools.
 
 Each workflow also writes a `qc/` folder inside its output folder:
 `<outs.post_qc_plink>/qc/` for the QC workflow and `<outs.results>/qc/` for the
-imputation workflow. Nothing in it is read by a later step, and no other output
-changes because of it.
+imputation workflow. The reference population list and allele-selection evidence record the populations and sites used by imputation.
 
 Files the tools already write are kept under `qc/<tool>/` with the tool's own
 names (`<group>` is an ancestry group):
@@ -72,43 +71,20 @@ names (`<group>` is an ancestry group):
 | QC | `plink/check_sex.sexcheck` | plink's sex check: the F statistic and the sex it infers per array |
 | QC | `plink2/final_subset_pruned_data_pcs.sscore`, `plink2/subset_pruned_1000g_pcs_projected.sscore` | Principal-component scores of the arrays and of the 1000 Genomes reference, which the ancestry assignment clusters |
 | QC | `plink2/relatedness_check.kin0`, `plink2/relatedness_check.king.cutoff.in.id`, `plink2/relatedness_check.king.cutoff.out.id` | KING's kinship table and the arrays it keeps in and leaves out of the unrelated subset (copies of the files in `relatedness/`) |
-| Imputation | `crossmap/<group>_crossmap_output.bed.unmap` | The probe sets CrossMap could not lift to GRCh38 |
-| Imputation | `genotypeharmonizer/<group>_snpLog.log.gz`, `genotypeharmonizer/<group>_idUpdates.txt.gz` | What GenotypeHarmonizer did to each probe set it excluded or swapped, and each id it replaced with the reference panel's |
 | Imputation | `vcftools/<group>_het.het`, `filter_het/<group>_het_failed.inds` | Heterozygosity per array, and the arrays more than 3 SD from their group's mean rate. With `het_remove_outliers: false` they are listed here and kept in the VCF |
 | Imputation | `minimac4/<group>.info.gz` | Minimac's per-site accuracy and frequency, its `.info` files joined over the chromosomes |
 
-The imputation workflow also writes four tables, described column by column in
-`workflow/schemas/qc_columns.tsv`:
-
-- `site_funnel.imputation.tsv`: the sites into and out of each step that can
-  remove a probe set or a site, per ancestry group (`all` after the groups are
-  merged), each count read from the step's own files.
-- `probeset_groups.imputation.tsv.gz`: one row per probe set and ancestry group
-  that reaches the pre-imputation site filter, with the values the filter reads
-  (HWE P value and minor allele frequency over the group's unrelated arrays,
-  share of the group's arrays with no call), the verdict of each test, why the
-  filter removed the probe set if it did, and, for a probe set it kept, its row
-  in the file offered to Eagle and in Eagle's output.
-- `probeset_groups.imputation.removed.tsv.gz`: one row per probe set and
-  ancestry group that a step before the site filter removed, with the step and
-  the step's own reason where it writes one.
-- `arrays.imputation.phasing.tsv`: the sample order of each group's phasing
-  files.
-
-Together with the post-QC files, the two probe set tables give every probe set a
-row in each group, so the record offered to phasing and its fate there can be
-read without a rerun.
+The imputation reports retain results for the single `cohort` batch. `phasing_population_members.tsv` maps the target IIDs to the population codes in `phasing_populations.tsv`. `phasing_reference_tests.tsv.gz` and `phasing_site_selection.tsv.gz` give the reference population counts, HWE, missingness and overlapping rejection reasons. Per chromosome, `phasing_allele_match.tsv.gz` records the original probe ID and its allele match to the phasing reference, and `phasing_outcomes.tsv.gz` records the result for each measured probe in Eagle. `arrays.imputation.phasing.tsv` and `site_funnel.imputation.tsv` retain the actual sample order and stage counts. The original probe coordinates and calls come from the producer's hg38 VCF. The retired module liftover and allele-harmonization reports are replaced by these ordered-allele checks.
 
 ### Related samples
 
 No sample is removed by the sex, ancestry or relatedness checks.
 QC preserves each supplied sex value, including unknown. The PLINK chromosome-X estimate and disagreement flag are available in `qc/arrays.imputation_qc.tsv`. An ancestry mismatch updates the PCA assignment.
 Related samples (in practice, repeat arrays of the same donor) also stay: the final VCF is used for SNP demultiplexing, so every array a donor has must remain available downstream.
-So that repeat arrays don't distort the variant statistics (HWE, MAF), those are computed on the unrelated subset only (`unrelated_sample_ids.txt`) and the resulting variant filters are applied to all samples (see rule `filter_preimpute_vcf`).
-The exception is per-variant missingness, which measures probe quality: every array is an independent observation of that, so it is taken over all samples.
-An ancestry batch with fewer than `min_stats_samples` unrelated samples (default 50) skips the HWE and MAF tests and gets the missingness filter only.
-Group statistics mean little in a small batch, and requiring a site to vary within it mostly removes sites the few samples happen to agree at, which leaves too few measured sites to impute from.
-50 is a rule of thumb, not a derived optimum: at the default `snp_hwe` of 1e-6 the HWE test cannot reject anything with fewer than about 24 samples, and at 50 samples a variant at 5% frequency is still only expected about 5 times.
+The default statistics use the post-QC unrelated subset. A consumer can list raw IDs in `deps.reference_arrays`. In that case, an unrelated set is chosen within the eligible arrays using the QC kinship pairs. Use `deps.kinship_pairs` for a historical QC run whose kinship table is outside the post-QC reports directory. Set `params.kinship_cutoff` to the QC cutoff and ensure its retained table includes all pairs above that cutoff. All target arrays receive the same selected site list. HWE is tested within ancestry groups having enough called unrelated reference arrays (`min_stats_samples`, default 50). `exclude_unobserved_allele` tests if both alleles were observed in the reference subset. `missingness_population` selects ALL or REFERENCE as the missingness denominator.
+
+Minimac retains native AF and R². `AC_REF`, `AN_REF` and `AF_REF` count called alleles in the eligible unrelated arrays. `NH_<group>`, `AF_HDS_<group>` and `R2_<group>` give the haplotype dosage count, mean and variance divided by p(1−p). R² is missing for monomorphic populations and where fewer than `min_r2_arrays` arrays have two callable haplotypes (default 2). The header gives the reference sample count per group.
+
 In the metadata, arrays of the same donor (kinship at or above `king_duplicate_cutoff`; repeat arrays or identical twins) share a `kinship_group`, and `genotype_call_rate` gives a basis for choosing among them.
 The PLINK diagnostic uses the cohort allele frequencies and the biallelic X markers in the hg19 fileset with its existing PAR encoding. Marker LD and ancestry are unadjusted. Tumour allele loss can affect its F statistic. The retained check log records how many X markers PLINK scanned.
 
