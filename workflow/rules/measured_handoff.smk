@@ -1,39 +1,45 @@
-rule measured_samples:
+rule measured_header:
     input:
         vcf=config["deps"]["input_vcf"],
-        psam=post_qc_plink / "post_qc.psam",
-        id_map=config["deps"]["id_map"],
-        script=Path(workflow.basedir) / "scripts/measure_handoff.py",
     output:
         header=temp(out_dir / "measured/header.txt"),
-        samples=out_dir / "qc/measured_samples.txt",
         index=temp(out_dir / "measured/input.csi"),
     container:
         config["containers"]["bcftools"]
     shell:
         """
         bcftools query -l {input.vcf:q} >{output.header:q}
-        python3 {input.script:q} samples {input.id_map:q} {input.psam:q} {output.header:q} {output.samples:q}
         bcftools index -o {output.index:q} {input.vcf:q}
         """
 
 
-rule measured_chromosome:
+rule measured_samples:
+    input:
+        header=rules.measured_header.output.header,
+        psam=post_qc_plink / "post_qc.psam",
+        id_map=config["deps"]["id_map"],
+    output:
+        samples=out_dir / "qc/measured_samples.txt",
+    params:
+        mode="samples",
+    script:
+        "../scripts/measure_handoff.py"
+
+
+rule prepare_measured_chromosome:
     input:
         vcf=config["deps"]["input_vcf"],
-        index=rules.measured_samples.output.index,
+        index=rules.measured_header.output.index,
         samples=rules.measured_samples.output.samples,
         id_map=config["deps"]["id_map"],
-        ref=config["refs"]["phasing"] + "chr{chr}.bcf",
+        ref=Path(config["refs"]["phasing"]) / "chr{chr}.bcf",
         map=config["refs"]["chr2int"],
-        script=Path(workflow.basedir) / "scripts/measure_handoff.py",
     output:
         selected=temp(out_dir / "measured/chr{chr}.raw.bcf"),
         selected_iid=temp(out_dir / "measured/chr{chr}.iid.bcf"),
         positions=temp(out_dir / "measured/chr{chr}.positions.tsv"),
         alleles=temp(out_dir / "measured/chr{chr}.ref.tsv"),
-        vcf=temp(out_dir / "measured/chr{chr}.vcf.gz"),
-        ledger=out_dir / "qc/chr{chr}.phasing_allele_match.tsv.gz",
+        vcf=temp(out_dir / "measured/chr{chr}.input.vcf.gz"),
     container:
         config["containers"]["bcftools"]
     shell:
@@ -46,13 +52,26 @@ rule measured_chromosome:
         else
             touch {output.alleles:q}
         fi
-        bcftools view {output.selected_iid:q}             | python3 {input.script:q} match {output.alleles:q} {output.ledger:q}             | bcftools view -Oz -o {output.vcf:q}
+        bcftools view {output.selected_iid:q} -Oz -o {output.vcf:q}
         """
+
+
+rule measured_chromosome:
+    input:
+        vcf=rules.prepare_measured_chromosome.output.vcf,
+        alleles=rules.prepare_measured_chromosome.output.alleles,
+    output:
+        vcf=temp(out_dir / "measured/chr{chr}.vcf"),
+        ledger=out_dir / "qc/chr{chr}.phasing_allele_match.tsv.gz",
+    params:
+        mode="match",
+    script:
+        "../scripts/measure_handoff.py"
 
 
 rule combine_measured:
     input:
-        expand(out_dir / "measured/chr{chr}.vcf.gz", chr=chromosomes),
+        expand(out_dir / "measured/chr{chr}.vcf", chr=chromosomes),
     output:
         vcf=temp(out_dir / "measured/cohort.vcf.gz"),
     container:
