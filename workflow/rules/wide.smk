@@ -9,7 +9,7 @@ rule exon_intervals:
         config["containers"]["bcftools_biocontainer"]
     shell:
         """
-        awk 'BEGIN{{OFS="\\t"}} !/^#/ && NF>=3 {{c=$1; if(c !~ /^chr/) c="chr" c; print c,$2,$3}}' {input:q}             | LC_ALL=C sort -k1,1 -k2,2n -k3,3n             | awk 'BEGIN{{OFS="\\t"}} NR==1 {{c=$1;s=$2;e=$3;next}} $1==c && $2<=e {{if($3>e)e=$3;next}} {{print c,s,e,1;c=$1;s=$2;e=$3}} END{{if(NR)print c,s,e,1}}'             | bgzip -c >{output.bed:q}
+        awk 'BEGIN{{OFS="\\t"}} !/^#/ && NF>=3 {{c=$1; sub(/^chr/,"",c); if(c=="M" || c=="MT") c="chrM"; print c,$2,$3}}' {input:q} | LC_ALL=C sort -k1,1 -k2,2n -k3,3n | awk 'BEGIN{{OFS="\\t"}} NR==1 {{c=$1;s=$2;e=$3;next}} $1==c && $2<=e {{if($3>e)e=$3;next}} {{print c,s,e,1;c=$1;s=$2;e=$3}} END{{if(NR)print c,s,e,1}}' | bgzip -c >{output.bed:q}
         tabix -p bed {output.bed:q}
         echo '##INFO=<ID=EXON,Number=1,Type=Integer,Description="Overlaps the configured exon intervals">' >{output.header:q}
         """
@@ -18,6 +18,9 @@ rule exon_intervals:
 rule wide_imputation_parent:
     input:
         modeled=rules.restore_vcf_header.output.reheadered,
+        model_index=rules.restore_vcf_header.output.idx,
+        chr2int=config["refs"]["chr2int"],
+        script=Path(workflow.basedir) / "scripts/wide_parent.sh",
         measured=config["deps"]["input_vcf"],
         measure_idx=rules.measured_header.output.index,
         samples=rules.measured_samples.output.samples,
@@ -30,32 +33,18 @@ rule wide_imputation_parent:
         vcf=out_dir / "imputed_wide.hg38.vcf.gz",
         index=out_dir / "imputed_wide.hg38.vcf.gz.csi",
         identity=out_dir / "qc/wide_output.tsv",
-    params:
-        regions=",".join(["chr" + str(chrom) for chrom in chromosomes] + ["chrX", "chrY", "chrM"]),
     container:
         config["containers"]["bcftools_biocontainer"]
+    threads: 4
+    params:
+        regions=",".join(
+            ["chr" + str(chrom) for chrom in chromosomes] + ["chrX", "chrY", "chrM"]
+        ),
     shell:
         """
-        tmp=$(mktemp -d "$(dirname {output.vcf:q})/wide.XXXXXXXX")
-        trap 'rm -rf "$tmp"' EXIT
-        bcftools query -l {input.modeled:q} >"$tmp/order"
-        LC_ALL=C sort "$tmp/order" >"$tmp/modeled.sorted"
-        LC_ALL=C sort {input.samples:q} >"$tmp/expected.sorted"
-        cmp "$tmp/modeled.sorted" "$tmp/expected.sorted"
-
-        bcftools annotate --rename-chrs {input.map:q} -x FORMAT/HDS {input.modeled:q} -Oz -o "$tmp/model.vcf.gz"
-        bcftools index "$tmp/model.vcf.gz"
-
-        bcftools view -S "$tmp/order" -r {params.regions:q} {input.measured:q}##idx##{input.measure_idx:q} -Oz -o "$tmp/raw.vcf.gz"
-        bcftools index "$tmp/raw.vcf.gz"
-        bcftools isec -c none -n=1 -w1 "$tmp/raw.vcf.gz" "$tmp/model.vcf.gz" -Oz -o "$tmp/raw_only.vcf.gz"
-        echo '##INFO=<ID=MEASURED_ONLY,Number=0,Type=Flag,Description="Source is the measured hg38 VCF. No exact modeled allele record">' > "$tmp/source.hdr"
-        bcftools view "$tmp/raw_only.vcf.gz"             | awk 'BEGIN{{FS=OFS="\\t"}} /^#/ {{print;next}} {{$8=($8=="." ? "MEASURED_ONLY" : $8 ";MEASURED_ONLY");print}}'             | awk -v hdr="$tmp/source.hdr" '/^#CHROM/{{getline h < hdr;print h}} {{print}}'             | bcftools view -Oz -o "$tmp/measured.vcf.gz"
-        bcftools index "$tmp/measured.vcf.gz"
-        bcftools concat -a "$tmp/model.vcf.gz" "$tmp/measured.vcf.gz" -Ou             | bcftools annotate -a {input.exon:q} -h {input.exon_header:q} -c CHROM,FROM,TO,INFO/EXON -Ou             | bcftools view             | awk -v hdr={input.provenance:q} '/^##(reference=|phasing=|imputation_run_id=|bcftools_|filedate=)/ {{next}} /^#CHROM/ {{while((getline h < hdr)>0)print h}} {{print}}'             | bgzip -c >{output.vcf:q}
-        bcftools index {output.vcf:q}
-        hash=$(sha256sum {output.vcf:q} | cut -d' ' -f1)
-        printf 'file_sha256\tn_bytes\tn_samples\tn_records\n%s\t%s\t%s\t%s\n' "$hash" "$(stat -c %s {output.vcf:q})" "$(wc -l < "$tmp/order")" "$(bcftools index -n {output.vcf:q})" >{output.identity:q}
+        bash {input.script:q} {input.modeled:q} {input.measured:q} {input.measure_idx:q} {input.samples:q} {params.regions:q} \
+            {input.chr2int:q} {input.map:q} {input.exon:q} {input.exon_header:q} {input.provenance:q} \
+            {output.vcf:q} {output.index:q} {output.identity:q} {threads}
         """
 
 
@@ -66,13 +55,14 @@ rule exon_view:
     output:
         vcf=out_dir / "imputed_filtered.hg38.vcf.gz",
         index=out_dir / "imputed_filtered.hg38.vcf.gz.csi",
+    container:
+        config["containers"]["bcftools_biocontainer"]
+    threads: 4
     params:
         maf=config["params"]["post_maf"],
         r2=config["params"]["post_r2"],
-    container:
-        config["containers"]["bcftools_biocontainer"]
     shell:
         """
-        bcftools view --no-version -m2 -M2 -v snps -i 'EXON=1 && (IMPUTED=0 || (MAF >= {params.maf} && R2 > {params.r2}))'             {input.vcf:q} -Oz -o {output.vcf:q}
+        bcftools view --no-version --threads {threads} -m2 -M2 -v snps -i 'EXON=1 && (MEASURED_ONLY=1 || IMPUTED=0 || (MAF >= {params.maf} && R2 > {params.r2}))' {input.vcf:q} -Oz -o {output.vcf:q}
         bcftools index {output.vcf:q}
         """
