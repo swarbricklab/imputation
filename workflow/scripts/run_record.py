@@ -116,6 +116,13 @@ def finish(job):
             "bcftools_version": version, "panel_samples_sha256": samples,
             "site_axis_sha256": sites, "panel_records_sha256": records,
             "n_samples": int(n_samples), "n_records": int(n_records)}}
+    if "wide" in job.input.keys():
+        with open(job.input.wide) as stream:
+            (facts,) = csv.DictReader(stream, delimiter="\t")
+        record["outputs"]["imputed_wide.hg38.vcf.gz"] = {
+            "file_sha256": facts["file_sha256"],
+            **{k: int(facts[k]) for k in ("n_bytes", "n_samples", "n_records")},
+        }
     Path(job.output[0]).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
 
 

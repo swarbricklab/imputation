@@ -26,6 +26,7 @@ rule write_run_record:
             *expand(rules.keep_imputation_reports.output, ancestry=ancestry_subsets),
         ],
         facts=rules.fingerprint_final_vcf.output[0],
+        wide=rules.wide_imputation_parent.output.identity,
         minimac=expand(rules.keep_minimac_info.output.info, ancestry=ancestry_subsets),
         counts=expand(rules.keep_minimac_info.output.n_sites, ancestry=ancestry_subsets),
     output:
