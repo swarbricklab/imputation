@@ -92,7 +92,7 @@ rule modeling_samples:
     output:
         out_dir / "qc/modeling_samples.tsv",
     params:
-        remove=config["params"].get("het_remove_outliers", False),
+        remove_outliers=config["params"].get("het_remove_outliers", False),
     script:
         "../scripts/modeling_samples.py"
 
