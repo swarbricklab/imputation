@@ -40,12 +40,10 @@ params:
     snp_hwe: 1.0e-6
     # length in Mb for minimac4 imputation chunks (20 by default)
     chunk_length: 40
-    # Minimum MAF (=Minor Allele Frequency) applied in preimputation filtering
-    pre_maf:  0.0
-    # Minimum number of unrelated samples an ancestry batch needs before the
-    # pre-imputation HWE and MAF filters are applied to it; smaller batches get
-    # the missingness filter only. Default 50, a rule of thumb: see README.md
-    # ("Related samples").
+    # The default tests for an allele unobserved in unrelated reference arrays.
+    exclude_unobserved_allele: true
+    missingness_population: ALL
+    # Minimum callable unrelated reference arrays for an ancestry-specific HWE test.
     min_stats_samples: 50
     # Optional, with deps.reference_arrays. kinship_cutoff is the KING kinship
     # at or above which two reference arrays count as related; its default is
@@ -72,8 +70,8 @@ params:
     # no repeats, in any order. Optional, default 1 to 22. A shorter list makes a
     # smaller run for a test or a first look. The measured calls are read for the
     # listed autosomes only, so each array's heterozygosity rate differs from a
-    # full run's. chrX and chrY are copied from deps.input_vcf whatever the list
-    # holds. Set the list in a config file: --config passes it
+    # full run's. chrX, chrY and chrM are copied from deps.input_vcf into the wide
+    # file whatever the list holds. Set the list in a config file: --config passes it
     # as text, which the schema refuses, and a second --configfile flag replaces
     # the first. For a one-off list, give two files to one flag:
     # --configfile <this config> chromosomes.yaml

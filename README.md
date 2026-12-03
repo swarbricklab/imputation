@@ -14,7 +14,7 @@ them for single-cell demultiplexing by quality-controlling the calls and
 
 It contains two workflows that run in sequence:
 
-1. **QC** (`Snakefile_qc`, `rules/qc.smk`) — filters samples (missingness),
+1. **QC** (`Snakefile_qc`, `rules/qc.smk`) — flags sample missingness,
    flags related samples, checks reported sex, and assigns ancestry by
    comparison against a 1000 Genomes reference.
 2. **Imputation** (`Snakefile_imputation`, `rules/imputation.smk`) — matches measured
@@ -56,7 +56,8 @@ assign cells to donors in multiplexed 10x Chromium pools.
     `deps.reference_arrays`.
   - `derived_sample_metadata.csv` — per-sample sex, inferred ancestry, kinship
     group and genotyping call rate.
-- **Imputation**: imputed, filtered SNP profiles ready for Demuxafy.
+- **Imputation** writes indexed `imputed_wide.hg38.vcf.gz` and `imputed_filtered.hg38.vcf.gz`. The wide parent includes every modeled allele and measured-only alleles on the selected autosomes, X, Y and mitochondrial chromosomes. Where the ordered REF and ALT match, the parent takes the modeled record and retains its GP and DS. An unmatched measured record carries `MEASURED_ONLY`, including its original GT, missing calls and ploidy. An exon overlap sets `EXON=1`. The child selects biallelic SNPs with `EXON=1 && (MEASURED_ONLY=1 || IMPUTED=0 || (MAF >= post_maf && R2 > post_r2))`. Thus a modeled record that carries both TYPED and IMPUTED still needs the numerical cut. The parent hash, size, sample count and record count are in `qc/run.json`.
+- `low_call_rate` in the per-array QC metadata reports whether the fraction of missing calls exceeds `indiv_missingness_mind`. The default retains these arrays. Use `remove_low_call_rate_arrays: true` for the historical removal policy.
 
 ### QC reports
 
@@ -260,10 +261,11 @@ others, so a config without them runs as before:
 A shorter `chromosomes` list makes a smaller run, for a test or a first look.
 The measured calls are read for the listed autosomes only, so site selection,
 each array's heterozygosity rate, phasing and imputation see those autosomes
-alone, and the heterozygosity rate differs from a full run's. chrX and chrY
-are not imputed. Their records are copied from `deps.input_vcf` whatever the
-list holds, so a run with `chromosomes: [20, 21, 22]` writes chr20, chr21 and
-chr22 and the same chrX and chrY records as a full run.
+alone, and the heterozygosity rate differs from a full run's. chrX, chrY and
+chrM are not imputed. Their records are copied into the wide file from
+`deps.input_vcf` whatever the list holds, so a run with
+`chromosomes: [20, 21, 22]` writes chr20, chr21 and chr22 and the same chrX,
+chrY and chrM records as a full run.
 
 Set `chromosomes` in a config file. Snakemake 7 reads a value given with
 `--config` as text, so `--config 'params={chromosomes: [21, 22]}'` stops at start
