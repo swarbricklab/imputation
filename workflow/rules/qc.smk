@@ -503,30 +503,10 @@ rule pca_projection_assign:
         "../scripts/PCA_Projection_Plotting.R"
 
 
-# Fill an unknown PSAM sex when PLINK gives a conclusive chromosome-X estimate.
-rule separate_indivs:
-    input:
-        sexcheck=out_dir / "pca_sex_checks/check_sex_update_remove.tsv",
-    output:
-        update_sex=temp(out_dir / "separate_indivs/sex_update_indivs.tsv"),
-    log:
-        logs / "plink/separate_indivs.log",
-    container:
-        config["containers"]["plink"]
-    # conda:
-    #     "../envs/plink.yaml"
-    shell:
-        """
-        exec >{log} 2>&1
-        awk 'BEGIN{{FS=OFS="\\t"}} NR==1 {{print "#FID","IID","SEX"; next}} $NF=="UPDATE" {{print $1,$2,$4}}' {input.sexcheck:q} >{output.update_sex:q}
-        """
-
-
 # This rule updates the psam file to include ancestry
 rule update_psam:
     input:
         ancestry=out_dir / "pca_sex_checks/ancestry_update_remove.tsv",
-        sex=out_dir / "pca_sex_checks/check_sex_update_remove.tsv",
         psam=out_dir / "indiv_missingness/indiv_missingness.psam",
     output:
         anc_updated_psam=temp(out_dir / "pca_sex_checks/updated_psam.psam"),
@@ -560,7 +540,6 @@ rule update_sex_ancestry:
         pgen=out_dir / "update_prep/update_prep.pgen",
         pvar=out_dir / "update_prep/update_prep.pvar",
         psam=out_dir / "update_prep/update_prep.psam",
-        update_sex=out_dir / "separate_indivs/sex_update_indivs.tsv",
     output:
         pgen=final / "post_qc.pgen",
         pvar=final / "post_qc.pvar",
@@ -578,7 +557,6 @@ rule update_sex_ancestry:
         """
         plink2 --threads {threads} \
             --pfile {params.in_pfx} \
-            --update-sex {input.update_sex} \
             --make-pgen 'psam-cols='fid,parents,sex,phenos \
             --out {params.out_pfx}
         mv {params.out_pfx}.log {log}
