@@ -15,13 +15,19 @@ final = Path(config["outs"]["post_qc_plink"])
 metadata_csv = out_dir / "derived_sample_metadata.csv"
 
 
+record_workflow = "qc"
+
+
 include: "rules/common.smk"
+include: "rules/run_record.smk"
 include: "rules/qc.smk"
 include: "rules/qc_reports.smk"
+include: "rules/qc_record.smk"
 
 
 rule all:
     input:
+        record=rules.write_run_record.output,
         post_qc_plink=final / "post_qc.psam",
         metadata=metadata_csv,
         kin0=out_dir / "relatedness/relatedness_check.kin0",
