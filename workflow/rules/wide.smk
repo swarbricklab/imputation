@@ -28,10 +28,10 @@ rule wide_imputation_parent:
         # ancient(): the identity job runs again whenever the record is
         # written again, and rewrites this file with the same run_id.
         provenance=ancient(rules.input_run_identity.output.header),
-        fai=config["refs"]["hg38_chr_fai"],
     output:
         vcf=out_dir / "imputed_wide.hg38.vcf.gz",
         index=out_dir / "imputed_wide.hg38.vcf.gz.csi",
+        identity=out_dir / "qc/wide_output.tsv",
     params:
         regions=",".join(["chr" + str(chrom) for chrom in chromosomes] + ["chrX", "chrY", "chrM"]),
     container:
@@ -45,18 +45,19 @@ rule wide_imputation_parent:
         LC_ALL=C sort {input.samples:q} >"$tmp/expected.sorted"
         cmp "$tmp/modeled.sorted" "$tmp/expected.sorted"
 
-        bcftools annotate --rename-chrs {input.map:q} -x FORMAT/HDS {input.modeled:q} -Ou             | bcftools sort -Oz -o "$tmp/model.vcf.gz"
+        bcftools annotate --rename-chrs {input.map:q} -x FORMAT/HDS {input.modeled:q} -Oz -o "$tmp/model.vcf.gz"
         bcftools index "$tmp/model.vcf.gz"
 
         bcftools view -S "$tmp/order" -r {params.regions:q} {input.measured:q}##idx##{input.measure_idx:q} -Oz -o "$tmp/raw.vcf.gz"
         bcftools index "$tmp/raw.vcf.gz"
         bcftools isec -c none -n=1 -w1 "$tmp/raw.vcf.gz" "$tmp/model.vcf.gz" -Oz -o "$tmp/raw_only.vcf.gz"
-        bcftools index "$tmp/raw_only.vcf.gz"
         echo '##INFO=<ID=MEASURED_ONLY,Number=0,Type=Flag,Description="Source is the measured hg38 VCF. No exact modeled allele record">' > "$tmp/source.hdr"
         bcftools view "$tmp/raw_only.vcf.gz"             | awk 'BEGIN{{FS=OFS="\\t"}} /^#/ {{print;next}} {{$8=($8=="." ? "MEASURED_ONLY" : $8 ";MEASURED_ONLY");print}}'             | awk -v hdr="$tmp/source.hdr" '/^#CHROM/{{getline h < hdr;print h}} {{print}}'             | bcftools view -Oz -o "$tmp/measured.vcf.gz"
         bcftools index "$tmp/measured.vcf.gz"
-        bcftools concat -a "$tmp/model.vcf.gz" "$tmp/measured.vcf.gz" -Ou             | bcftools annotate -a {input.exon:q} -h {input.exon_header:q} -c CHROM,FROM,TO,INFO/EXON -Ou             | bcftools view             | awk -v hdr={input.provenance:q} '/^##(reference|phasing|imputation_run_id|bcftools_)/ {{next}} /^#CHROM/ {{while((getline h < hdr)>0)print h}} {{print}}'             | bgzip -c >{output.vcf:q}
+        bcftools concat -a "$tmp/model.vcf.gz" "$tmp/measured.vcf.gz" -Ou             | bcftools annotate -a {input.exon:q} -h {input.exon_header:q} -c CHROM,FROM,TO,INFO/EXON -Ou             | bcftools view             | awk -v hdr={input.provenance:q} '/^##(reference=|phasing=|imputation_run_id=|bcftools_|filedate=)/ {{next}} /^#CHROM/ {{while((getline h < hdr)>0)print h}} {{print}}'             | bgzip -c >{output.vcf:q}
         bcftools index {output.vcf:q}
+        hash=$(sha256sum {output.vcf:q} | cut -d' ' -f1)
+        printf 'file_sha256\tn_bytes\tn_samples\tn_records\n%s\t%s\t%s\t%s\n' "$hash" "$(stat -c %s {output.vcf:q})" "$(wc -l < "$tmp/order")" "$(bcftools index -n {output.vcf:q})" >{output.identity:q}
         """
 
 
@@ -74,6 +75,6 @@ rule exon_view:
         config["containers"]["bcftools_biocontainer"]
     shell:
         """
-        bcftools view -m2 -M2 -v snps -i 'EXON=1 && (IMPUTED=0 || (MAF >= {params.maf} && R2 > {params.r2}))'             {input.vcf:q} -Oz -o {output.vcf:q}
+        bcftools view --no-version -m2 -M2 -v snps -i 'EXON=1 && (IMPUTED=0 || (MAF >= {params.maf} && R2 > {params.r2}))'             {input.vcf:q} -Oz -o {output.vcf:q}
         bcftools index {output.vcf:q}
         """
