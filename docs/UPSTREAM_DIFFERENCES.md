@@ -34,14 +34,14 @@ expected.
 | Ancestry method | `pam(PC1–10)`, explicit cols | `pam(scores[,2:11])` — **IID-col bug** | `knn` (caret, PC1–10) |
 | Sex/ancestry mismatch | sex kept and reported per array; ancestry auto-`UPDATE`, unattended | blank col, **interactive** curation | blank col, interactive |
 | Pre-imputation MAF | **none**: sites are chosen by missingness, HWE within ancestry groups and an unobserved-allele test | per-ancestry, **interactive prompt** | per-ancestry, interactive |
-| Chromosomes | 1–22 **+ X/Y reinserted** | 1–22 only (X/Y dropped) | 1–22 only |
-| Post-imputation filter | `filter_maf_r2` + `filter_exons_indels` | `filter4demultiplexing` | **none** |
-| &nbsp;&nbsp;· R² | **`> 0.8`**, configurable | `>= 0.3`, hardcoded | — |
+| Chromosomes | 1–22 imputed **+ measured X, Y and mitochondrial records kept** | 1–22 only (X/Y dropped) | 1–22 only |
+| Post-imputation filter | `exon_view` of the wide file | `filter4demultiplexing` | **none** |
+| &nbsp;&nbsp;· R² | **`> post_r2`** (0.8), configurable | `>= 0.3`, hardcoded | — |
 | &nbsp;&nbsp;· MAF | `>= post_maf`, configurable (0.05) | `>= 0.05`, hardcoded | — |
-| &nbsp;&nbsp;· scope | imputed-only (keeps typed) | all variants | — |
+| &nbsp;&nbsp;· scope | imputed records only; typed records kept, measured-only records on chrX only | all variants | — |
 | &nbsp;&nbsp;· `+fill-tags` first | no (uses Minimac MAF) | yes | — |
 | &nbsp;&nbsp;· complete-cases (`--max-missing 1`) | **no** | yes | — |
-| Final chr naming | `rename_chromosomes`: natural order, headers stripped (deterministic) | string order, run-varying | string order, run-varying |
+| Final chr naming | `wide_imputation_parent`: `chr` names from `int2chr`, run-varying headers stripped (deterministic) | string order, run-varying | string order, run-varying |
 | Relatedness check | yes | no | no |
 | Sample-metadata export | yes | no | no |
 | Tooling | per-rule public OCI images | monolithic `.sif` | monolithic `.sif` |
@@ -88,11 +88,12 @@ sex/ancestry mismatch**. Related samples are kept too
 unless `remove_low_call_rate_arrays: true`. Appropriate for an array cohort with no curated phenotype;
 it is not a provided-vs-inferred QC gate.
 
-**X/Y reinsertion** (`get_preimpute_XY`, `reinsert_XY`). WG1 images autosomes 1–22 only and
-discards X/Y. We carry X/Y through from the pre-imputation VCF, subset them to the post-QC
-sample set, and merge them back (order derived from the imputed autosomes). Consequence:
-merged sample *column order* differs from the autosome-only output — a data-preserving
-permutation.
+**Measured records kept** (`wide_imputation_parent`). WG1 imputes autosomes 1–22 only and
+discards X/Y. This workflow also imputes the autosomes only, and writes a wide file that adds
+every measured allele the model lacks, with its original calls, from the genotyping stage's
+hg38 VCF: on the imputed autosomes, X, Y and the mitochondrial chromosome. Such records carry
+`MEASURED_ONLY`; every exact measured allele carries `MEASURED` and its raw calls in
+`FORMAT/MGT`. Samples are in the imputed file's order.
 
 **Array/VCF input front-end.** WG1 starts from a populated plink2 pgen/pvar/psam (real `SEX`,
 `Provided_Ancestry`). This version takes the genotyping stage's VCF: `reheader_vcf` relabels
@@ -128,22 +129,27 @@ step.
 ### Post-imputation filtering
 
 WG1's `filter4demultiplexing` runs `+fill-tags` → `bcftools filter 'MAF>=0.05 & R2>=0.3'`
-(every variant) → exon/indel filter → `--max-missing 1` complete-cases. Our `filter_maf_r2`
-+ `filter_exons_indels` keep the same *shape* — filter by MAF and R², then restrict to exons
-— but differ, trading variant count for confidence (fewer, higher-quality SNPs for
-demultiplexing):
+(every variant) → exon/indel filter → `--max-missing 1` complete-cases. Our `exon_view`
+derives `imputed_filtered.hg38.vcf.gz` from the wide file with one expression, biallelic SNPs
+with `EXON=1 && ((IMPUTED=0 && MEASURED_ONLY=0) || (IMPUTED=1 && MAF >= post_maf && R2 > post_r2)
+|| (MEASURED_ONLY=1 && CHROM=="chrX"))`, written in the contig order of `refs.hg38_chr_fai`. It keeps the
+same *shape* — filter by MAF and R², restrict to exons — but differs, trading variant count
+for confidence (fewer, higher-quality SNPs for demultiplexing):
 
-- **R² `> 0.8`** (WG1: `>= 0.3`) and **MAF `>= post_maf`** — both now **config params**
-  (`post_r2`, `post_maf`; defaults `0.8` / `0.05`), so a site can retune without editing rules.
-- **imputed variants only**: `(IMPUTED=1 && MAF>={post_maf} && R2>0.8) || (IMPUTED=0)` keeps
-  all genotyped (typed) variants unconditionally; WG1 applies its MAF/R² cut to every variant.
+- **R² `> post_r2`** (WG1: `>= 0.3`) and **MAF `>= post_maf`** — both **config params**
+  (template values `0.8` / `0.05`), so a site can retune without editing rules.
+- **imputed variants only**: typed variants (`IMPUTED=0`, the probe entered phasing) pass
+  unconditionally, as measured calls. An imputed record passes only on MAF and R², also where
+  a probe measured the same alleles (`MEASURED=1`). Measured-only records pass on chrX, which
+  no model covers, and stay in the wide file elsewhere. WG1 applies its MAF/R² cut to every
+  variant.
 - **no `+fill-tags`** before the filter — uses Minimac4's emitted MAF rather than recomputing
   it across the cohort.
 - **no `--max-missing 1`** complete-cases step — variants with any missing genotype are kept.
-- **`rename_chromosomes`** then imposes natural `chr1..chr22,chrX` order and strips
-  run-varying header metadata, so reruns from identical inputs are byte-identical (WG1 leaves
-  string-sorted output with run-varying headers). The sibling Powell repo has no
-  post-imputation filtering at all.
+- **`wide_imputation_parent`** names chromosomes with the `chr` prefix and strips run-varying
+  header lines, so reruns from identical inputs are byte-identical (WG1 leaves string-sorted
+  output with run-varying headers). The sibling Powell repo has no post-imputation filtering
+  at all.
 
 ## Packaging & reproducibility
 
@@ -180,8 +186,8 @@ possible goal-2 revisit (measurements below are from the 211-donor cohort).
   from a `+fill-tags` GT recount by ~0.036 on average; ~4.8% of kept variants have a cohort GT
   MAF < 0.05. For demultiplexing the cohort recount may be more appropriate
   ([#43](https://github.com/swarbricklab/imputation/issues/43)).
-- **X/Y variants can carry missing genotypes.** Autosomes are fully imputed (0 missing); the
-  reinserted X/Y (genotyped, not imputed — WG1 has no X/Y) include sites with missing calls,
-  and there is no complete-cases filter ([#44](https://github.com/swarbricklab/imputation/issues/44)).
+- **Measured records can carry missing genotypes.** Imputed autosomal records have no missing
+  calls; measured records kept from the genotyping VCF (all of X and Y, which are not imputed —
+  WG1 has no X/Y) keep their missing calls, and there is no complete-cases filter ([#44](https://github.com/swarbricklab/imputation/issues/44)).
 - **Heterozygosity-outlier removal is off by default** (`het_remove_outliers: false`) — no
   het-based sample QC runs unless enabled, intended for tumour/LOH cohorts (see *Bug fixes*).
