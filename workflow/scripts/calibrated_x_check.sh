@@ -36,7 +36,7 @@ awk '$1=="X" && $2>2699520 && $2<154931044 && $4~/^[ACGT]$/ && $5~/^[ACGT]$/ {pr
 if [[ -s "$tmp/positions" ]]; then
     extract_x "$target" "$tmp/target"
     awk 'BEGIN{OFS="\t"} {print "X",$4,$4,$2}' "$tmp/target.bim" >"$tmp/ranges"
-    if ! extract_x "$reference" "$tmp/ref" --extract range "$tmp/ranges"; then
+    if ! extract_x "$reference" "$tmp/ref" --force-intersect --extract range "$tmp/ranges"; then
         grep -Eq 'No variants remaining|No variants in the current dataset' "$tmp/ref.log" || exit 1
     fi
 fi
