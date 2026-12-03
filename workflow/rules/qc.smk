@@ -667,8 +667,12 @@ rule export_sample_metadata:
         smiss = pd.read_csv(input.smiss, sep="\t", dtype=str)
         call_rate = dict(zip(smiss["IID"], 1 - smiss["F_MISS"].astype(float)))
         df["genotype_call_rate"] = df["IID"].map(call_rate).round(6)
-        if smiss["IID"].duplicated().any() or not set(df["IID"]) <= set(smiss["IID"]):
-            raise ValueError("Sample missingness table and post-QC sample identity disagree")
+        if smiss["IID"].duplicated().any() or not set(df["IID"]) <= set(
+            smiss["IID"]
+        ):
+            raise ValueError(
+                "Sample missingness table and post-QC sample identity disagree"
+            )
         missing = smiss.set_index("IID")
         fraction = missing["MISSING_CT"].astype(int) / missing["OBS_CT"].astype(int)
         df["low_call_rate"] = df["IID"].map(fraction.gt(params.missingness_cutoff))
