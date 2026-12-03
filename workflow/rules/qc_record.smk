@@ -3,6 +3,7 @@ rule write_run_record:
         identity=rules.input_run_identity.output.identity,
         tables=[
             rules.write_array_sex_qc.output[0],
+            *rules.calibrated_x_check.output,
             metadata_csv,
             # PLINK's log holds the host, the times and the seed, so it is kept
             # with the reports but left out of the record.
