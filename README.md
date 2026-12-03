@@ -254,12 +254,12 @@ Each workflow reads one YAML config, checked against
 `workflow/schemas/config_qc.schema.yaml` or
 `workflow/schemas/config_imputation.schema.yaml` when the workflow starts.
 `config/template_qc.yaml` and `config/template_imputation.yaml` describe every
-key. The imputation workflow sets a default for three optional keys, so a
-config without them runs as before:
+key. The imputation workflow sets a default for these optional keys, among
+others, so a config without them runs as before:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `params.min_stats_samples` | `50` | Unrelated samples an ancestry batch needs before the HWE and MAF filters apply to it ([Related samples](#related-samples)) |
+| `params.min_stats_samples` | `50` | Unrelated reference arrays an ancestry group needs, in all and with a call at the site, before a site is tested for HWE in that group; a smaller group is not tested ([Related samples](#related-samples)). With `phasing_batch: ancestry`, unrelated samples an ancestry batch needs before the HWE and MAF filters apply to it |
 | `params.het_remove_outliers` | `false` | Remove heterozygosity-rate outliers within an ancestry batch |
 | `params.chromosomes` | 1 to 22 | Autosomes to split by chromosome, phase and impute, as integers without repeats |
 
