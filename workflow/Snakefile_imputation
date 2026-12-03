@@ -24,7 +24,9 @@ chromosomes = sorted(int(c) for c in config["params"].get("chromosomes", range(1
 
 psam = pd.read_csv(post_qc_plink / "post_qc.psam", sep="\t", dtype=str)
 joint_batch = config["params"].get("phasing_batch", "joint") == "joint"
-ancestry_subsets = ["cohort"] if joint_batch else sorted(psam["Provided_Ancestry"].unique())
+ancestry_subsets = (
+    ["cohort"] if joint_batch else sorted(psam["Provided_Ancestry"].unique())
+)
 
 
 record_workflow = "imputation"
@@ -35,6 +37,8 @@ include: "rules/run_record.smk"
 include: "rules/common_sites.smk"
 include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
+
+
 joint_tables = [
     rules.score_common_sites.output.ledger,
     rules.score_common_sites.output.group_ledger,
