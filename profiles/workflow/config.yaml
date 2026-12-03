@@ -107,6 +107,9 @@ set-resources:
     threads: 5
     mem: "8GB"
     runtime: 80
+  # The BGZF annotation table and its indexes share job-local scratch.
+  annotate_haplotype_stats:
+    disk_mb: 1024
   combine_vcfs_ancestry:
     threads: 2
     runtime: 90
