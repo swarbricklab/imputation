@@ -55,6 +55,7 @@ properties:
       snp_missing_pct: {type: number}
       snp_hwe: {type: number}
       chunk_length: {type: integer}
+      phasing_batch: {enum: [joint, ancestry]}
       pre_maf: {type: number}
       min_stats_samples: {type: integer, minimum: 0}
       post_maf: {type: number}
