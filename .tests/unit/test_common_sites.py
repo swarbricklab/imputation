@@ -1,0 +1,76 @@
+import csv
+import gzip
+import io
+import numpy as np
+
+from haplotype_stats import stats, write_stats
+from phasing_samples import membership
+from select_common_sites import select
+
+
+def test_reference_membership_before_kinship(tmp_path):
+    psam, mapping, king, pairs, reference, members, manifest = [tmp_path / x for x in
+        ("psam", "map", "king", "pairs", "reference", "members", "manifest")]
+    psam.write_text("IID\tProvided_Ancestry\nA_T\tX\nA_B\tX\nB_B\tY\n")
+    mapping.write_text("a-t\tA_T\na-b\tA_B\nb-b\tB_B\n")
+    king.write_text("A_T\nB_B\n")
+    pairs.write_text("#FID1\tIID1\tIID2\tKINSHIP\n0\tA_B\tA_T\t0.45\n")
+    reference.write_text("a-b\nb-b\n")
+    membership(psam, mapping, king, reference, members, manifest, pairs)
+    rows = dict(line.split("\t") for line in members.read_text().splitlines())
+    assert "REFERENCE" in rows["A_B"] and "REFERENCE" not in rows["A_T"]
+    assert "REFERENCE" in rows["B_B"]
+
+
+def test_hds_population_limits_and_partial_calls():
+    data = np.array([[[0., 1.], [0., 1.]], [[0., 1.], [np.nan, np.nan]], [[1., 1.], [1., 1.]]])
+    n, af, r2 = stats(data, 2)
+    assert n.tolist() == [4, 2, 4]
+    assert af.tolist() == [0.5, 0.5, 1.]
+    assert r2[0] == 1 and np.isnan(r2[1:]).all()
+
+
+def test_common_site_unobserved_in_reference(tmp_path):
+    manifest = tmp_path / "pop"
+    manifest.write_text("population\tancestry_group\tn_arrays\nALL\t\t4\nREFERENCE\t\t3\nG0\tX\t3\n")
+    base = "1\t1\tp\tA\tC\t.\t.\tNS_ALL=4;NS_REFERENCE=3;AC_ALL=1;AN_ALL=8;AC_REFERENCE=0;AN_REFERENCE=6;HWE_G0=1\tGT\t0/0\n"
+    ledger = tmp_path / "audit.gz"
+    stream = io.StringIO()
+    select(io.StringIO(base), stream, manifest, ledger, 0.05, 1e-6, 2, "ALL", True)
+    assert stream.getvalue() == ""
+    assert gzip.open(ledger, "rt").read().splitlines()[-1].endswith("unobserved_allele")
+    select(io.StringIO(base), stream, manifest, ledger, 0.05, 1e-6, 2, "ALL", False)
+    assert stream.getvalue() == base
+
+
+def test_annotation_roundtrip(tmp_path):
+    native, groups, manifest, out, header = (tmp_path / s for s in ("sites.gz","groups","pop","out.gz","hdr"))
+    groups.write_text("A\tALL,REFERENCE,G0,G0_ARRAYS\nB\tALL,G0_ARRAYS\n")
+    manifest.write_text("population\tancestry_group\tn_arrays\nALL\t\t2\nREFERENCE\t\t1\nG0\tX\t1\nG0_ARRAYS\tX\t2\n")
+    with gzip.open(native, "wt") as f:
+        f.write("#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tB\tA\n")
+        f.write("1\t5\t.\tC\tT\t.\t.\tAF=0.5;R2=1\tGT:HDS\t0|0:0,0\t1|1:1,1\n")
+    write_stats(native, groups, manifest, out, header, 2)
+    old = out.read_bytes()
+    with gzip.open(out, "rt") as f:
+        row = next(csv.DictReader(f, delimiter="\t"))
+    assert (row["AF_REF"], row["R2_COHORT"], row["R2_X"], row["NH_X"]) == ("1","1",".","2")
+    write_stats(native, groups, manifest, out, header, 2)
+    assert out.read_bytes() == old
+
+
+def test_sparse_kinship_table_is_rejected():
+    import pytest
+    from phasing_samples import checked_cutoff
+
+    with pytest.raises(ValueError, match="reporting floor"):
+        checked_cutoff(None, None, 0.0884, 0.177)
+    assert checked_cutoff(None, None, 0.0884, 0.0442) == 0.0884
+
+
+def test_group_labels_never_collide_with_cohort_or_literal_encoded_label():
+    from haplotype_stats import tag_suffix
+    labels = ["EUR","South-Asian","South Asian","COHORT","GROUP_434f484f5254"]
+    assert len(set(map(tag_suffix,labels))) == len(labels)
+    assert tag_suffix("EUR") == "EUR"
+    assert all(tag_suffix(label) != "COHORT" for label in labels)

@@ -23,7 +23,10 @@ imputation = out_dir
 chromosomes = sorted(int(c) for c in config["params"].get("chromosomes", range(1, 23)))
 
 psam = pd.read_csv(post_qc_plink / "post_qc.psam", sep="\t", dtype=str)
-ancestry_subsets = psam["Provided_Ancestry"].unique().tolist()
+joint_batch = config["params"].get("phasing_batch", "joint") == "joint"
+ancestry_subsets = (
+    ["cohort"] if joint_batch else sorted(psam["Provided_Ancestry"].unique())
+)
 
 
 record_workflow = "imputation"
@@ -31,8 +34,22 @@ record_workflow = "imputation"
 
 include: "rules/common.smk"
 include: "rules/run_record.smk"
+include: "rules/common_sites.smk"
 include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
+
+
+joint_tables = [
+    rules.modeling_samples.output[0],
+    rules.score_common_sites.output.ledger,
+    rules.score_common_sites.output.group_ledger,
+    rules.phasing_populations.output.groups,
+    rules.phasing_populations.output.manifest,
+    *expand(rules.haplotype_stats.output, chr=chromosomes),
+]
+imputation_tables = joint_tables if joint_batch else list(rules.write_qc_tables.output)
+
+
 include: "rules/imputation_record.smk"
 
 
@@ -44,4 +61,4 @@ rule all:
         minimac_info=expand(
             rules.keep_minimac_info.output.info, ancestry=ancestry_subsets
         ),
-        qc_tables=rules.write_qc_tables.output,
+        qc_tables=imputation_tables,

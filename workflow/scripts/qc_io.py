@@ -14,6 +14,8 @@ the unit tests.
   gzip or bgzip.
 """
 
+from contextlib import contextmanager
+import io
 import gzip
 import os
 import shutil
@@ -252,3 +254,12 @@ class IdMapper:
         if queue:
             return queue.popleft()
         return variant_id
+
+
+@contextmanager
+def deterministic_text_gzip(path):
+    """Write UTF-8 TSV text with reproducible gzip metadata."""
+    with open(path, "wb") as raw:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=3, mtime=0) as compressed:
+            with io.TextIOWrapper(compressed, encoding="utf-8", newline="") as stream:
+                yield stream
