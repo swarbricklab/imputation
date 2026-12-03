@@ -167,11 +167,16 @@ rule combine_vcfs_ancestry:
         logs / "combine_vcfs_{ancestry}.log",
     container:
         config["containers"]["bcftools"]
+    params:
+        # bcftools counts compression workers in addition to the calling thread.
+        compression_workers=lambda wildcards, resources: max(
+            0, int(resources.get("threads", 1)) - 1
+        ),
     # conda:
     #     "../envs/bcftools.yaml"
     shell:
         """
-        bcftools concat -Oz {input.vcfs} >{output.combined} 2>{log}
+        bcftools concat --threads {params.compression_workers} -Oz {input.vcfs} >{output.combined} 2>{log}
         bcftools index {output.combined} >>{log} 2>&1
         """
 
