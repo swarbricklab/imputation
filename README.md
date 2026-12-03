@@ -102,7 +102,7 @@ read without a rerun.
 ### Related samples
 
 No sample is removed by the sex, ancestry or relatedness checks.
-A sample that fails the sex or ancestry check has its annotation corrected instead: sex to the value inferred from the genotypes, ancestry to the PCA assignment.
+QC preserves each supplied sex value, including unknown. The PLINK chromosome-X estimate and disagreement flag are available in `qc/arrays.imputation_qc.tsv`. An ancestry mismatch updates the PCA assignment.
 Related samples (in practice, repeat arrays of the same donor) also stay: the final VCF is used for SNP demultiplexing, so every array a donor has must remain available downstream.
 So that repeat arrays don't distort the variant statistics (HWE, MAF), those are computed on the unrelated subset only (`unrelated_sample_ids.txt`) and the resulting variant filters are applied to all samples (see rule `filter_preimpute_vcf`).
 The exception is per-variant missingness, which measures probe quality: every array is an independent observation of that, so it is taken over all samples.
@@ -110,7 +110,7 @@ An ancestry batch with fewer than `min_stats_samples` unrelated samples (default
 Group statistics mean little in a small batch, and requiring a site to vary within it mostly removes sites the few samples happen to agree at, which leaves too few measured sites to impute from.
 50 is a rule of thumb, not a derived optimum: at the default `snp_hwe` of 1e-6 the HWE test cannot reject anything with fewer than about 24 samples, and at 50 samples a variant at 5% frequency is still only expected about 5 times.
 In the metadata, arrays of the same donor (kinship at or above `king_duplicate_cutoff`; repeat arrays or identical twins) share a `kinship_group`, and `genotype_call_rate` gives a basis for choosing among them.
-Sex is set per array from its own genotypes, so the arrays of one donor can disagree (a tumour array that has lost an X chromosome can be called male or left unknown); consumers should reconcile sex within a `kinship_group`.
+The PLINK diagnostic uses the cohort allele frequencies and the biallelic X markers in the hg19 fileset with its existing PAR encoding. Marker LD and ancestry are unadjusted. Tumour allele loss can affect its F statistic. The retained check log records how many X markers PLINK scanned.
 The default cutoff (0.3) sits below the textbook same-person value (~0.35) because tumour arrays lose heterozygous sites (loss of heterozygosity), which lowers a donor's tumour–blood kinship, while staying well above the 0.25 expected for parent–child or sibling pairs.
 
 ## Rule graphs
