@@ -35,3 +35,14 @@ rule select_common_sites:
         bcftools view -m2 -M2 {input.vcf:q} -Ou             | bcftools +fill-tags -Ov -- -S {input.groups:q} -t AN,AC,NS,HWE             | python3 {input.script:q} --manifest {input.manifest:q} --ledger {output.ledger:q}                 --missing {params.missing} --hwe {params.hwe} --minimum {params.minimum}                 --denominator {params.denominator:q} --unobserved {params.unobserved}             | bcftools norm -d exact -Oz -o {output.vcf:q}
         bcftools index {output.vcf:q}
         """
+
+
+rule haplotype_stats:
+    input:
+        vcf=out_dir / "minimac_imputed/cohort_chr{chr}.dose.vcf.gz",
+        groups=rules.phasing_populations.output.groups,
+        manifest=rules.phasing_populations.output.manifest,
+    output:
+        out_dir / "qc/minimac4/chr{chr}.haplotype_stats.tsv.gz",
+    script:
+        "../scripts/haplotype_stats.py"

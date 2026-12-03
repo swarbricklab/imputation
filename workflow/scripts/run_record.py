@@ -67,15 +67,18 @@ def finish(job):
     record["tables"] = {}
     minimac_counts = {}
     if "minimac" in job.input.keys():
-        with open(job.input.funnel, newline="") as stream:
-            for row in csv.DictReader(stream, delimiter="\t"):
-                if row["step"] == "minimac_imputation":
-                    group = row["ancestry_group"]
-                    if group in minimac_counts:
-                        raise ValueError("Duplicate Minimac group in site funnel")
-                    minimac_counts[group] = int(row["n_sites_out"])
-        if set(minimac_counts) != set(job.params.groups):
-            raise ValueError("Minimac groups differ between site funnel and reports")
+        if "counts" in job.input.keys():
+            minimac_counts = {group: int(Path(path).read_text()) for group, path in zip(job.params.groups, job.input.counts)}
+        else:
+            with open(job.input.funnel, newline="") as stream:
+                for row in csv.DictReader(stream, delimiter="\t"):
+                    if row["step"] == "minimac_imputation":
+                        group = row["ancestry_group"]
+                        if group in minimac_counts:
+                            raise ValueError("Duplicate Minimac group in site funnel")
+                        minimac_counts[group] = int(row["n_sites_out"])
+            if set(minimac_counts) != set(job.params.groups):
+                raise ValueError("Minimac groups differ between site funnel and reports")
         for group, name in zip(job.params.groups, job.input.minimac):
             p = Path(name)
             record["tables"][str(p.relative_to(qc_dir))] = dict(file_facts(p, "binary"), n_rows=minimac_counts[group])
