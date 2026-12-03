@@ -35,6 +35,10 @@ def membership(psam, id_map, unrelated, reference, groups, manifest, pairs=None,
         samples = {r["IID"]: r["Provided_Ancestry"] for r in csv.DictReader(stream, delimiter="\t")}
     if not samples or not samples.keys() <= set(raw.values()) or not king <= samples.keys():
         raise ValueError("Post-QC or unrelated sample IDs differ from the ID map")
+    short = sorted(iid for iid in samples if len(iid) < 3)
+    if short:
+        raise ValueError("bcftools +fill-tags -S cannot read a sample name of one or two characters: "
+                         + ", ".join(short))
     eligible = set(king)
     if reference:
         with open(reference) as stream:
