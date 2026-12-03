@@ -22,6 +22,7 @@ rule write_run_record:
     input:
         identity=rules.input_run_identity.output.identity,
         tables=[
+            *imputation_tables,
             *expand(rules.keep_imputation_reports.output, ancestry=ancestry_subsets),
         ],
         facts=rules.fingerprint_final_vcf.output[0],

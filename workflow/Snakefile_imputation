@@ -35,6 +35,14 @@ include: "rules/run_record.smk"
 include: "rules/common_sites.smk"
 include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
+joint_tables = [
+    rules.select_common_sites.output.ledger,
+    rules.phasing_populations.output.manifest,
+    *expand(rules.haplotype_stats.output, chr=chromosomes),
+]
+imputation_tables = joint_tables if joint_batch else []
+
+
 include: "rules/imputation_record.smk"
 
 
@@ -46,3 +54,4 @@ rule all:
         minimac_info=expand(
             rules.keep_minimac_info.output.info, ancestry=ancestry_subsets
         ),
+        qc_tables=imputation_tables,
