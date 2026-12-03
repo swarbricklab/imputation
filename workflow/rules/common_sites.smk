@@ -74,9 +74,23 @@ rule select_common_sites:
         """
 
 
+rule modeling_samples:
+    input:
+        psam=post_qc_plink / "post_qc.psam",
+        mapping=config["deps"]["id_map"],
+        passed=out_dir / "het/cohort_het_passed.txt",
+    output:
+        out_dir / "qc/modeling_samples.tsv",
+    params:
+        remove=config["params"].get("het_remove_outliers", False),
+    script:
+        "../scripts/modeling_samples.py"
+
+
 rule haplotype_stats:
     input:
         vcf=out_dir / "minimac_imputed/cohort_chr{chr}.dose.vcf.gz",
+        model_samples=rules.modeling_samples.output[0],
         groups=rules.phasing_populations.output.groups,
         manifest=rules.phasing_populations.output.manifest,
     output:

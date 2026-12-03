@@ -40,6 +40,7 @@ include: "rules/imputation_reports.smk"
 
 
 joint_tables = [
+    rules.modeling_samples.output[0],
     rules.score_common_sites.output.ledger,
     rules.score_common_sites.output.group_ledger,
     rules.phasing_populations.output.groups,

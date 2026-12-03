@@ -46,9 +46,15 @@ def cell_fields(record, n_samples):
     return fields[:2] + fields[3:5], calls, tokens
 
 
-def write_stats(vcf, group_file, manifest, output, header, minimum_arrays):
+def write_stats(vcf, group_file, manifest, output, header, minimum_arrays, model_samples=None):
     with open(group_file) as f:
         groups = {iid: labels.split(",") for iid, labels in csv.reader(f, delimiter="\t")}
+    if model_samples is not None:
+        with open(model_samples) as f:
+            rows = list(csv.DictReader(f, delimiter="\t"))
+        if {r["plink_iid"] for r in rows} != groups.keys():
+            raise ValueError("Heterozygosity sample table differs from phasing population")
+        groups = {r["plink_iid"]: groups[r["plink_iid"]] for r in rows if r["enters_model"] == "true"}
     with open(manifest) as f:
         populations = list(csv.DictReader(f, delimiter="\t"))
     with gzip.open(vcf, "rt") as source, deterministic_text_gzip(output) as target, open(header, "w") as hdr:
@@ -106,4 +112,4 @@ def write_stats(vcf, group_file, manifest, output, header, minimum_arrays):
 
 if __name__ == "__main__":
     write_stats(snakemake.input.vcf, snakemake.input.groups, snakemake.input.manifest,
-                snakemake.output.tsv, snakemake.output.header, snakemake.params.minimum)
+                snakemake.output.tsv, snakemake.output.header, snakemake.params.minimum, snakemake.input.model_samples)
