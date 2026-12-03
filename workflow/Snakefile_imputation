@@ -33,6 +33,7 @@ include: "rules/measured_handoff.smk"
 include: "rules/common_sites.smk"
 include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
+include: "rules/wide.smk"
 
 
 joint_tables = [
@@ -55,6 +56,7 @@ include: "rules/imputation_record.smk"
 rule all:
     input:
         record=rules.write_run_record.output,
+        wide=rules.wide_imputation_parent.output,
         final=out_dir / "imputed_filtered.hg38.vcf.gz",
         reports=expand(rules.keep_imputation_reports.output, ancestry=ancestry_subsets),
         minimac_info=expand(
