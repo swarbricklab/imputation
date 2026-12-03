@@ -135,8 +135,6 @@ public version:
 | VCF manipulation, reference fixing (`+fixref`) | `bcftools` | 1.10.2 |
 | QC, ancestry, format conversion | `plink` / `plink2` | 1.90b6.21 / 2.00a3.7 |
 | Missingness, heterozygosity, site filtering | `vcftools` | 0.1.16 |
-| Liftover hg19 → GRCh38 | `CrossMap` | 0.6.5 |
-| Strand/allele harmonisation | `GenotypeHarmonizer` | 1.4.23 |
 | Phasing | `Eagle` | 2.4.1 |
 | Imputation | `Minimac4` | 1.0.2 |
 | Het filter + ancestry-PCA plotting (R scripts) | `R` (`r-base`) | 4.3 |
@@ -150,8 +148,8 @@ Versions are pinned to those the upstream monolithic `.sif` shipped — see
 > from a pinned, public per-rule OCI image under
 > [`ghcr.io/swarbricklab`](https://github.com/orgs/swarbricklab/packages) (built with
 > [absconda(https://github.com/swarbricklab/absconda)), selected via the `containers:` map in the config; run with
-> `--use-singularity` (the bundled `nci` profile already does). GenotypeHarmonizer and
-> Minimac4 (no bioconda package) are baked into their images; the reheader step uses
+> `--use-singularity` (the bundled `nci` profile already does). Minimac4 (no bioconda
+> package) is baked into its image; the reheader step uses
 > the public `quay.io/biocontainers/bcftools:1.21` image.
 >
 > **No Singularity/Apptainer?** Every rule also carries a commented `conda:` directive
