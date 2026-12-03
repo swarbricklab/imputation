@@ -11,7 +11,7 @@ trap 'rm -rf "$tmp"' EXIT
 
 bcftools query -l "$model" >"$tmp/order"
 LC_ALL=C sort "$tmp/order" >"$tmp/modeled.sorted"
-LC_ALL=C sort "$expected" >"$tmp/expected.sorted"
+awk -F '\t' 'NR>1 && $4=="true" {print $1}' "$expected" | LC_ALL=C sort >"$tmp/expected.sorted"
 cmp "$tmp/modeled.sorted" "$tmp/expected.sorted"
 
 # The integer-chromosome model already has an index. Move only the small
@@ -19,13 +19,39 @@ cmp "$tmp/modeled.sorted" "$tmp/expected.sorted"
 bcftools view -S "$tmp/order" -r "$regions" "$raw##idx##$raw_index" -Ou |
     bcftools annotate --no-version --rename-chrs "$chr2int" -Ob -o "$tmp/raw.bcf"
 bcftools index "$tmp/raw.bcf"
+# This small annotation contains all raw measurements per exact ordered
+# allele, including multiple probes, discordant GTs, and missing GTs.
+{
+    bcftools view --no-version -h "$tmp/raw.bcf" |
+        awk '/^##fileformat=|^##contig=/{print}
+            /^#CHROM/ {
+                print "##INFO=<ID=MEASURED,Number=0,Type=Flag,Description=\"Exact allele present in the measured genotype VCF\">"
+                print "##INFO=<ID=MEASURED_PROBE,Number=.,Type=String,Description=\"Producer probe IDs in MGT order\">"
+                print "##FORMAT=<ID=MGT,Number=.,Type=String,Description=\"Original producer GT strings in MEASURED_PROBE order\">"
+                print
+            }'
+    bcftools query -f '%CHROM\t%POS\t%ID\t%REF\t%ALT[\t%GT]\n' "$tmp/raw.bcf" |
+        awk -f "$(dirname "$0")/measured_genotypes.awk"
+} | bcftools view --no-version -Ob -o "$tmp/measured_annotation.bcf"
+bcftools index "$tmp/measured_annotation.bcf"
+
 bcftools isec -c none -n=1 -w1 "$tmp/raw.bcf" "$model" -Ob -o "$tmp/raw_only.bcf"
 bcftools index "$tmp/raw_only.bcf"
-bcftools annotate --no-version --pair-logic exact -a "$tmp/raw.bcf" -m +MEASURED_ONLY \
-    -Ob -o "$tmp/measured.bcf" "$tmp/raw_only.bcf"
+columns=INFO/MEASURED,INFO/MEASURED_PROBE,FORMAT/MGT
+bcftools annotate --no-version --pair-logic exact -a "$tmp/measured_annotation.bcf" \
+    -c "$columns" -m +MEASURED_ONLY -Ob -o "$tmp/measured.bcf" "$tmp/raw_only.bcf"
 bcftools index "$tmp/measured.bcf"
 
-bcftools concat --no-version -a "$model" "$tmp/measured.bcf" -Ou |
+# Annotate the small modeled/measured intersection. Its GT, GP and DS
+# remain modeled, including where the raw call was missing.
+bcftools isec -c none -n=2 -w2 "$tmp/measured_annotation.bcf" "$model" -Ob -o "$tmp/intersection.bcf"
+bcftools index "$tmp/intersection.bcf"
+bcftools annotate --no-version --pair-logic exact -a "$tmp/measured_annotation.bcf" \
+    -c "$columns" -Ob -o "$tmp/overlap.bcf" "$tmp/intersection.bcf"
+bcftools index "$tmp/overlap.bcf"
+# For repeated exact records across inputs, retain the annotated overlap
+# placed before the original model. All other modeled alleles pass through.
+bcftools concat --no-version -a -d exact "$tmp/overlap.bcf" "$model" "$tmp/measured.bcf" -Ou |
     bcftools annotate --no-version -a "$exons" -h "$exon_header" -c CHROM,FROM,TO,INFO/EXON -Ou |
     bcftools annotate --no-version -x FORMAT/HDS --rename-chrs "$int2chr" \
         --threads "$threads" -Oz -o "$tmp/parent.vcf.gz"
