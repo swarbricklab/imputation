@@ -115,3 +115,13 @@ set-resources:
     threads: 2
     mem: "32GB"
     runtime: 250
+  # QC reports (rules/imputation_reports.smk). qc_site_filter_values re-reads
+  # the site filter's input once with bcftools; keep_minimac_info joins and
+  # compresses one group's Minimac .info files (about 3.7 GB of text per group
+  # for 22 chromosomes)
+  qc_site_filter_values:
+    mem: "2GB"
+    runtime: 30
+  keep_minimac_info:
+    mem: "2GB"
+    runtime: 60

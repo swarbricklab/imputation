@@ -17,6 +17,7 @@ metadata_csv = out_dir / "derived_sample_metadata.csv"
 
 include: "rules/common.smk"
 include: "rules/qc.smk"
+include: "rules/qc_reports.smk"
 
 
 rule all:
@@ -25,3 +26,4 @@ rule all:
         metadata=metadata_csv,
         kin0=out_dir / "relatedness/relatedness_check.kin0",
         unrelated=final / "unrelated_sample_ids.txt",
+        reports=rules.keep_qc_reports.output,
