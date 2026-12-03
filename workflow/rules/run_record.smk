@@ -83,7 +83,11 @@ else:
         )
     if config["deps"].get("reference_arrays"):
         if "kinship_table_floor" not in config["params"]:
-            record_inputs["kinship_qc_record"] = (post_qc_plink / "qc/run.json", "binary")
+            # Only the values phasing_populations reads from QC's record.
+            record_inputs["kinship_qc_record"] = (
+                post_qc_plink / "qc/run.json",
+                "qc_kinship",
+            )
         record_inputs["reference_arrays"] = (config["deps"]["reference_arrays"], "rows")
         record_inputs["kinship_pairs"] = (
             config["deps"].get(
@@ -181,7 +185,11 @@ run_header = (
 
 rule input_run_identity:
     input:
-        files=[value[0] for value in record_inputs.values()],
+        # QC's record holds its module commit, so its time is not a reason to rerun.
+        files=[
+            ancient(path) if kind == "qc_kinship" else path
+            for path, kind in record_inputs.values()
+        ],
         versions=version_files,
         local_images=list(local_images.values()),
     output:
