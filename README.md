@@ -51,6 +51,9 @@ assign cells to donors in multiplexed 10x Chromium pools.
   double-checked and ancestry assigned from the 1000 Genomes reference, plus:
   - `unrelated_sample_ids.txt` — the largest set of post-QC samples in which no
     pair is related (KING `--king-cutoff`); used downstream for variant statistics.
+    It holds one array per donor, chosen by plink2 without regard to tissue or
+    call rate. To count site statistics over germline arrays, list them in
+    `deps.reference_arrays`.
   - `derived_sample_metadata.csv` — per-sample sex, inferred ancestry, kinship
     group and genotyping call rate.
 - **Imputation**: imputed, filtered SNP profiles ready for Demuxafy.
