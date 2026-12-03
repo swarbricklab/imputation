@@ -82,6 +82,8 @@ else:
             kind,
         )
     if config["deps"].get("reference_arrays"):
+        if "kinship_table_floor" not in config["params"]:
+            record_inputs["kinship_qc_record"] = (post_qc_plink / "qc/run.json", "binary")
         record_inputs["reference_arrays"] = (config["deps"]["reference_arrays"], "rows")
         record_inputs["kinship_pairs"] = (
             config["deps"].get(
