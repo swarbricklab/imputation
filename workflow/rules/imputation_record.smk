@@ -22,12 +22,12 @@ rule write_run_record:
     input:
         identity=rules.input_run_identity.output.identity,
         tables=[
-            *rules.write_qc_tables.output,
+            *imputation_tables,
             *expand(rules.keep_imputation_reports.output, ancestry=ancestry_subsets),
         ],
         facts=rules.fingerprint_final_vcf.output[0],
         minimac=expand(rules.keep_minimac_info.output.info, ancestry=ancestry_subsets),
-        funnel=rules.write_qc_tables.output.site_funnel,
+        counts=expand(rules.keep_minimac_info.output.n_sites, ancestry=ancestry_subsets),
     output:
         record_home / "run.json",
     params:

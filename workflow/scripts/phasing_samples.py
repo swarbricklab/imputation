@@ -32,7 +32,7 @@ def membership(psam, id_map, unrelated, reference, groups, manifest):
     sizes = Counter(samples[i] for i in eligible)
     with open(groups, "w") as out:
         for iid in sorted(samples):
-            tags = ["ALL"]
+            tags = ["ALL", numbers[samples[iid]] + "_ARRAYS"]
             if iid in eligible:
                 tags.extend(("REFERENCE", numbers[samples[iid]]))
             out.write(iid + "\t" + ",".join(tags) + "\n")
@@ -43,6 +43,7 @@ def membership(psam, id_map, unrelated, reference, groups, manifest):
         writer.writerow(("REFERENCE", "", len(eligible)))
         for label, number in numbers.items():
             writer.writerow((number, label, sizes[label]))
+            writer.writerow((number + "_ARRAYS", label, list(samples.values()).count(label)))
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ import sys
 def select(stream, output, manifest, ledger, missing, hwe, minimum, denominator, unobserved):
     with open(manifest) as f:
         populations = {r["population"]: int(r["n_arrays"]) for r in csv.DictReader(f, delimiter="\t")}
-    groups = [g for g, n in populations.items() if g.startswith("G") and n >= max(1, minimum)]
+    groups = [g for g, n in populations.items() if g.startswith("G") and not g.endswith("_ARRAYS") and n >= max(1, minimum)]
     with gzip.open(ledger, "wt") as f:
         writer = csv.writer(f, delimiter="\t", lineterminator="\n")
         writer.writerow(("chrom", "pos", "probe", "ref", "alt", "missing_all", "missing_reference",
