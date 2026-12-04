@@ -25,6 +25,7 @@ rule wide_imputation_parent:
         measure_idx=rules.measured_header.output.index,
         samples=rules.modeling_samples.output[0],
         measured_gt=Path(workflow.basedir) / "scripts/measured_genotypes.awk",
+        measured_only=Path(workflow.basedir) / "scripts/mark_measured_only.awk",
         exon=rules.exon_intervals.output.bed,
         exon_idx=rules.exon_intervals.output.index,
         exon_header=rules.exon_intervals.output.header,
