@@ -59,6 +59,7 @@ rule exon_view:
     input:
         vcf=rules.wide_imputation_parent.output.vcf,
         index=rules.wide_imputation_parent.output.index,
+        fai=config["refs"]["hg38_chr_fai"],
     output:
         vcf=out_dir / "imputed_filtered.hg38.vcf.gz",
         index=out_dir / "imputed_filtered.hg38.vcf.gz.csi",
@@ -69,11 +70,28 @@ rule exon_view:
         # The PBS profile maps resources.threads to ncpus.
         threads=lambda wildcards, threads: threads,
     params:
-        compression_workers=lambda wildcards, threads: threads - 1,
         maf=config["params"]["post_maf"],
         r2=config["params"]["post_r2"],
+    # Among exonic biallelic SNPs the view keeps, by class of record:
+    # typed records (the probe entered phasing; Minimac writes no IMPUTED), at
+    # any MAF and R2, since they are measured calls; imputed records that pass
+    # both floors, including one a withheld probe also measured; and
+    # measured-only records on chrX, which no model covers. Measured-only
+    # records on autosomes, chrY and chrM stay in the wide file.
+    # The view is written in the contig order and with the contig lines of
+    # refs.hg38_chr_fai, as the file of this name was before the wide parent.
     shell:
         """
-        bcftools view --no-version --threads {params.compression_workers} -m2 -M2 -v snps -i 'EXON=1 && (MEASURED=1 || IMPUTED=0 || (MAF >= {params.maf} && R2 > {params.r2}))' {input.vcf:q} -Oz -o {output.vcf:q}
+        tmp=$(mktemp -d "$(dirname {output.vcf:q})/.exon-view.XXXXXXXX")
+        trap 'rm -rf "$tmp"' EXIT
+        bcftools view --no-version --threads $(({threads} - 1)) -m2 -M2 -v snps \
+            -i 'EXON=1 && ((IMPUTED=0 && MEASURED_ONLY=0) || (IMPUTED=1 && MAF >= {params.maf} && R2 > {params.r2}) || (MEASURED_ONLY=1 && CHROM=="chrX"))' \
+            {input.vcf:q} -Oz -o "$tmp/view.vcf.gz"
+        bcftools view --no-version -h "$tmp/view.vcf.gz" | grep -v '^##contig=' >"$tmp/header"
+        bcftools reheader -h "$tmp/header" --fai {input.fai:q} -o "$tmp/ordered.vcf.gz" "$tmp/view.vcf.gz"
+        # Sort adds a command line with its temporary path; the reheader drops it.
+        bcftools view --no-version -h "$tmp/ordered.vcf.gz" >"$tmp/header"
+        bcftools sort -T "$tmp/sort.XXXXXX" -Oz -o "$tmp/sorted.vcf.gz" "$tmp/ordered.vcf.gz"
+        bcftools reheader -h "$tmp/header" -o {output.vcf:q} "$tmp/sorted.vcf.gz"
         bcftools index {output.vcf:q}
         """
