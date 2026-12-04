@@ -4,7 +4,7 @@ BEGIN { FS=OFS="\t" }
 /^##/ { print; next }
 /^#CHROM/ {
     print "##INFO=<ID=MEASURED,Number=0,Type=Flag,Description=\"Exact allele present in the measured genotype VCF\">"
-    print "##INFO=<ID=MEASURED_ONLY,Number=0,Type=Flag,Description=\"Measured probe with no exact modeled allele\">"
+    print "##INFO=<ID=MEASURED_ONLY,Number=0,Type=Flag,Description=\"Sites listed in MEASURED_ONLY\">"
     print "##INFO=<ID=MEASURED_PROBE,Number=.,Type=String,Description=\"Producer probe IDs in MGT order\">"
     print "##FORMAT=<ID=MGT,Number=.,Type=String,Description=\"Original producer GT strings in MEASURED_PROBE order\">"
     print; next
