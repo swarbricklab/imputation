@@ -67,11 +67,10 @@ rule exon_view:
         # The PBS profile maps resources.threads to ncpus.
         threads=lambda wildcards, threads: threads,
     params:
-        compression_workers=lambda wildcards, threads: threads - 1,
         maf=config["params"]["post_maf"],
         r2=config["params"]["post_r2"],
     shell:
         """
-        bcftools view --no-version --threads {params.compression_workers} -m2 -M2 -v snps -i 'EXON=1 && (MEASURED=1 || IMPUTED=0 || (MAF >= {params.maf} && R2 > {params.r2}))' {input.vcf:q} -Oz -o {output.vcf:q}
+        bcftools view --no-version --threads $(({threads} - 1)) -m2 -M2 -v snps -i 'EXON=1 && (MEASURED=1 || IMPUTED=0 || (MAF >= {params.maf} && R2 > {params.r2}))' {input.vcf:q} -Oz -o {output.vcf:q}
         bcftools index {output.vcf:q}
         """
