@@ -39,12 +39,13 @@ bcftools index "$tmp/raw.bcf"
 } | bcftools view --no-version -Ob -o "$tmp/measured_annotation.bcf"
 bcftools index "$tmp/measured_annotation.bcf"
 
-bcftools isec -c none -n=1 -w1 "$tmp/raw.bcf" "$model" -Ob -o "$tmp/raw_only.bcf"
-bcftools index "$tmp/raw_only.bcf"
-columns=INFO/MEASURED,INFO/MEASURED_PROBE,FORMAT/MGT
-bcftools annotate --no-version --pair-logic exact -a "$tmp/measured_annotation.bcf" \
-    -c "$columns" -m +MEASURED_ONLY -Ob -o "$tmp/measured.bcf" "$tmp/raw_only.bcf"
+# The raw-only stream can contain multiple probes with the same alleles.
+# Each row retains its native fields and gets its own measured provenance.
+bcftools isec -c none -n=1 -w1 "$tmp/raw.bcf" "$model" -Ov |
+    awk -f "$(dirname "$0")/mark_measured_only.awk" |
+    bcftools view --no-version -Ob -o "$tmp/measured.bcf"
 bcftools index "$tmp/measured.bcf"
+columns=INFO/MEASURED,INFO/MEASURED_PROBE,FORMAT/MGT
 
 # Annotate the small modeled/measured intersection. Its GT, GP and DS
 # remain modeled, including where the raw call was missing.
