@@ -13,7 +13,7 @@ BEGIN { FS=OFS="\t" }
     nfmt=split($9,formats,":")
     for (gt=1;gt<=nfmt && formats[gt]!="GT";gt++) {}
     if (gt>nfmt) { print "Missing FORMAT/GT at " $1 ":" $2 >"/dev/stderr"; exit 1 }
-    $8=($8=="." ? "" : $8 ";") "MEASURED;MEASURED_ONLY;MEASURED_PROBE=" $3
+    $8=($8=="." ? "" : $8 ";") "MEASURED;MEASURED_PROBE=" $3 ";MEASURED_ONLY"
     $9=$9 ":MGT"
     for (i=10;i<=NF;i++) {
         count=split($i,values,":")
