@@ -69,6 +69,7 @@ rule cohort_phasing_outcomes:
         minimac=collect / "cohort/minimac_sites.txt",
         psam=post_qc_plink / "post_qc.psam",
         mapping=config["deps"]["id_map"],
+        selection=out_dir / "qc/phasing_site_selection.tsv.gz",
     output:
         samples=reports / "arrays.imputation.phasing.tsv",
         funnel=reports / "site_funnel.imputation.tsv",
