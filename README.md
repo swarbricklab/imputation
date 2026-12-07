@@ -67,7 +67,7 @@ Group statistics mean little in a small batch, and requiring a site to vary with
 50 is a rule of thumb, not a derived optimum: at the default `snp_hwe` of 1e-6 the HWE test cannot reject anything with fewer than about 24 samples, and at 50 samples a variant at 5% frequency is still only expected about 5 times.
 In the metadata, arrays of the same donor (kinship at or above `king_duplicate_cutoff`; repeat arrays or identical twins) share a `kinship_group`, and `genotype_call_rate` gives a basis for choosing among them.
 Sex is set per array from its own genotypes, so the arrays of one donor can disagree (a tumour array that has lost an X chromosome can be called male or left unknown); consumers should reconcile sex within a `kinship_group`.
-The default cutoff (0.3) sits below the textbook same-person value (~0.35) because tumour arrays lose heterozygous sites (loss of heterozygosity), which lowers a donor's tumour–blood kinship, while staying well above the 0.25 expected for parent–child or sibling pairs.
+The key is optional, and its default (0.3, the template's value) sits below the textbook same-person value (~0.35) because tumour arrays lose heterozygous sites (loss of heterozygosity), which lowers a donor's tumour–blood kinship, while staying well above the 0.25 expected for parent–child or sibling pairs.
 
 ## Rule graphs
 

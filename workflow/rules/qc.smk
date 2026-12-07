@@ -339,6 +339,9 @@ rule final_pruning:  ### put in contingency for duplicated snps - remove from bo
 # export_unrelated_ids here, rule filter_preimpute_vcf in the imputation
 # workflow); the resulting filters are applied to all samples.
 
+# A consumer config written before this key existed keeps working with the
+# template's value; the README ("Related samples") gives the basis for 0.3.
+config["params"].setdefault("king_duplicate_cutoff", 0.3)
 # Pairs below king_table_cutoff never reach the .kin0 report, so the duplicate
 # grouping in rule export_sample_metadata is blind to anything under it
 assert float(config["params"]["king_duplicate_cutoff"]) >= float(
