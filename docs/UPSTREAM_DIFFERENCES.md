@@ -80,9 +80,9 @@ collapsing borderline ancestry calls under R ≥ 4. We select the PC columns exp
 per-ancestry pre-imputation MAF, and to curate sex/ancestry mismatches (it writes a blank
 `UPDATE/REMOVE/KEEP` column and halts). This version runs unattended: it auto-sets `UPDATE`
 for every sex and ancestry mismatch (to the genotype/PCA value) and takes thresholds from
-config, so **no sample is dropped for a sex/ancestry mismatch** (only the relatedness check
-removes samples). Appropriate for an array cohort with no curated phenotype; it is not a
-provided-vs-inferred QC gate.
+config, so **no sample is dropped for a sex/ancestry mismatch**. Related samples are kept too
+(see *Related samples kept* below). Appropriate for an array cohort with no curated phenotype;
+it is not a provided-vs-inferred QC gate.
 
 **X/Y reinsertion** (`get_preimpute_XY`, `reinsert_XY`). WG1 images autosomes 1–22 only and
 discards X/Y. We carry X/Y through from the pre-imputation VCF, subset them to the post-QC
@@ -98,13 +98,23 @@ With no provided phenotype, every sample registers a QC mismatch that the auto-`
 
 **Single global pre-imputation MAF.** WG1 applies a per-ancestry MAF (from the interactive
 prompt); we use one global `pre_maf` config value (default `0.0` — no pre-imputation MAF
-filter). Both run `bcftools +fill-tags` first.
+filter). Both run `bcftools +fill-tags` first; ours runs it on the unrelated subset only (next
+paragraph).
+
+**Related samples kept.** The relatedness check no longer removes anyone: the final VCF feeds
+demultiplexing, so every array a donor has stays available. KING's keep-list is published as
+`unrelated_sample_ids.txt`; `filter_preimpute_vcf` computes HWE and MAF on that subset and
+applies the resulting variant filter to all samples (per-variant missingness is taken over all
+samples). A batch with fewer than `min_stats_samples` unrelated samples (default 50) skips the
+HWE and MAF tests and gets the missingness filter only, so a small ancestry group keeps its
+measured sites. WG1 has no relatedness step.
 
 ### New outputs
 
-- **Relatedness check** (`relatedness_check`) — flags related sample pairs (absent in WG1).
-- **Sample-metadata export** (`export_sample_metadata`) — per-sample updated sex/ancestry as
-  first-class outputs.
+- **Relatedness check** (`relatedness_check`) — flags related sample pairs and defines the
+  unrelated subset, exported as `unrelated_sample_ids.txt` (absent in WG1).
+- **Sample-metadata export** (`export_sample_metadata`) — per-sample updated sex/ancestry,
+  `kinship_group` (arrays of the same donor) and `genotype_call_rate` as first-class outputs.
 
 ### Post-imputation filtering
 

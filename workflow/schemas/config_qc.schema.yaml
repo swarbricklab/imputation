@@ -51,6 +51,7 @@ properties:
       indiv_missingness_mind: {type: number}
       king_cutoff: {type: number}
       king_table_cutoff: {type: number}
+      king_duplicate_cutoff: {type: number, default: 0.3}
       ld_prune: {type: string}
     required: [indiv_missingness_mind, king_cutoff, king_table_cutoff, ld_prune]
 required: [containers, deps, outs, refs, params]
