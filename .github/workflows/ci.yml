@@ -32,6 +32,7 @@ jobs:
             pandas
             jsonschema
             pytest
+            bcftools>=1.17
           condarc: |
             channels:
               - conda-forge
