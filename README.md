@@ -76,6 +76,8 @@ names (`<group>` is an ancestry group):
 | Imputation | `genotypeharmonizer/<group>_snpLog.log.gz`, `genotypeharmonizer/<group>_idUpdates.txt.gz` | What GenotypeHarmonizer did to each probe set it excluded or swapped, and each id it replaced with the reference panel's |
 | Imputation | `vcftools/<group>_het.het`, `filter_het/<group>_het_failed.inds` | Heterozygosity per array, and the arrays more than 3 SD from their group's mean rate. With `het_remove_outliers: false` they are listed here and kept in the VCF |
 | Imputation | `minimac4/<group>.info.gz` | Minimac's per-site accuracy and frequency, its `.info` files joined over the chromosomes |
+| QC, Imputation | `run.json` | The run record of each workflow: a digest of every input, each tool's version, the parameters read, and a digest and row count of each kept table and delivered file. `run_id` is a digest of the inputs, tools and parameters. The module's commit is read when the record is written, so a move of the module's pin that changes no rule and no script plans nothing over a finished run. A pin move that changes a script plans the rules that run it, and a rule that keeps a report reads temporary files of Eagle or Minimac, so those tools are planned with it: where the change alters no output, run `snakemake --touch` over the finished run first |
+| Imputation | `run_header.txt` | The header lines given to the delivered VCF, `##imputation_run_id` among them. Kept so that writing the record again does not plan the VCF again |
 
 ### Related samples
 

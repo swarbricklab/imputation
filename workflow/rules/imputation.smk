@@ -669,7 +669,9 @@ rule rename_chromosomes:
         vcf=rules.filter_exons_indels.output.vcf,
         map=config["refs"]["int2chr"],
         fai=config["refs"]["hg38_chr_fai"],
-        provenance=rules.input_run_identity.output.header,
+        # ancient(): the identity job runs again whenever the record is
+        # written again, and rewrites this file with the same run_id.
+        provenance=ancient(rules.input_run_identity.output.header),
     output:
         vcf=out_dir / "imputed_filtered.hg38.vcf.gz",
         index=out_dir / "imputed_filtered.hg38.vcf.gz.csi",

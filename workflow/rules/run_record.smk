@@ -1,35 +1,5 @@
 # Shared by both workflows, after each workflow sets record_workflow.
-import subprocess
 from snakemake.common import is_local_file, parse_uri
-
-
-def module_revision():
-    """The module's commit and whether a tracked file differs from it."""
-    root = Path(workflow.basedir).parent.resolve()
-    unread = {"git_commit": None, "git_dirty": None}
-    try:
-        checkout = subprocess.check_output(
-            ["git", "-C", root, "rev-parse", "--show-toplevel"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        ).strip()
-    except FileNotFoundError:
-        return dict(unread, git_commit_status="git_unavailable")
-    except subprocess.CalledProcessError:
-        return dict(unread, git_commit_status="not_a_git_checkout")
-    if Path(checkout).resolve() != root:
-        return dict(unread, git_commit_status="not_a_git_checkout")
-    changed = subprocess.check_output(
-        ["git", "-C", root, "status", "--porcelain", "--untracked-files=no"], text=True
-    )
-    return {
-        "git_commit": subprocess.check_output(
-            ["git", "-C", root, "rev-parse", "HEAD"], text=True
-        ).strip(),
-        "git_commit_status": "read",
-        "git_dirty": bool(changed.strip()),
-    }
-
 
 # The parameters the rules read, with the default each rule applies. They are
 # written back into config["params"], so a rule and the run record read one
@@ -175,14 +145,22 @@ for role in record_container_roles:
             "bash {input.script:q} {params.tools:q} > {output:q}"
 
 
+# The imputation workflow stamps run_id into its VCF header from this file. It
+# is kept, and its reader takes it as ancient(), so that writing the record
+# again does not plan the VCF, and every temporary file behind it, again.
+run_header = (
+    {} if record_workflow == "qc" else {"header": record_home / "run_header.txt"}
+)
+
+
 rule input_run_identity:
     input:
         files=[value[0] for value in record_inputs.values()],
         versions=version_files,
         local_images=list(local_images.values()),
     output:
+        **run_header,
         identity=temp(record_home / ".run_inputs.json"),
-        header=temp(record_home / ".run_header.txt"),
     params:
         mode="identity",
         containerized=workflow.use_singularity,

@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 import platform
+import subprocess
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
@@ -66,20 +67,44 @@ def collect_identity(job):
     record = dict(basis, run_id=identity(basis)[:16], workflow=job.params.workflow_name,
                   ignored_keys=list(job.params.ignored_keys), host_versions=host_versions())
     Path(job.output.identity).write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-    Path(job.output.header).write_text("##reference=GRCh38\n##phasing=partial\n##imputation_run_id=" + record["run_id"] + "\n")
+    if "header" in job.output.keys():
+        Path(job.output.header).write_text("##reference=GRCh38\n##phasing=partial\n##imputation_run_id=" + record["run_id"] + "\n")
+
+
+def module_revision(root):
+    """The module's commit and whether a tracked file differs from it."""
+    root = Path(root).resolve()
+    unread = {"git_commit": None, "git_dirty": None}
+    try:
+        checkout = subprocess.check_output(["git", "-C", str(root), "rev-parse", "--show-toplevel"],
+                                           text=True, stderr=subprocess.DEVNULL).strip()
+    except FileNotFoundError:
+        return dict(unread, git_commit_status="git_unavailable")
+    except subprocess.CalledProcessError:
+        return dict(unread, git_commit_status="not_a_git_checkout")
+    if Path(checkout).resolve() != root:
+        return dict(unread, git_commit_status="not_a_git_checkout")
+    changed = subprocess.check_output(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"], text=True)
+    commit = subprocess.check_output(["git", "-C", str(root), "rev-parse", "HEAD"], text=True).strip()
+    return {"git_commit": commit, "git_commit_status": "read", "git_dirty": bool(changed.strip())}
 
 
 def finish(job):
     record = json.loads(Path(job.input.identity).read_text())
-    record.update(job.params.commit)
+    # The commit is read here, when the record is written, and is not a
+    # parameter of the rule: a parameter that changed with every commit would
+    # plan the record again over a finished run whenever the module's pin moved.
+    # The module is the folder two above this script's. Snakemake names the
+    # script's folder as the rule file writes it, workflow/rules/../scripts, so
+    # the path is resolved before its parents are taken.
+    record.update(module_revision(Path(job.scriptdir).resolve().parent.parent))
     qc_dir = Path(job.output[0]).parent
     record["tables"] = {}
-    minimac_counts = {}
     if "minimac" in job.input.keys():
-        minimac_counts = {group: int(Path(path).read_text()) for group, path in zip(job.params.groups, job.input.counts)}
-        for group, name in zip(job.params.groups, job.input.minimac):
-            p = Path(name)
-            record["tables"][str(p.relative_to(qc_dir))] = dict(file_facts(p, "binary"), n_rows=minimac_counts[group])
+        # Rows are counted from the kept file, so the record reads no temporary
+        # file of the Minimac step and can be written again without it.
+        for p in map(Path, job.input.minimac):
+            record["tables"][str(p.relative_to(qc_dir))] = file_facts(p, "table")
     for p in map(Path, job.input.tables):
         name = str(p.relative_to(qc_dir)) if p.is_relative_to(qc_dir) else p.name
         kind = "rows" if p.suffix in {".unmap", ".inds"} else "table"

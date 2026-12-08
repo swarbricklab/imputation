@@ -9,7 +9,7 @@ class Files(dict):
     __getattr__ = dict.__getitem__
 
 
-def test_inputs_and_parameters_define_id_before_output(tmp_path):
+def test_inputs_and_parameters_define_id_before_output(tmp_path, monkeypatch):
     raw = tmp_path / "input"
     raw.write_bytes(b"A\nB\n")
     identity = tmp_path / "identity.json"
@@ -46,11 +46,20 @@ def test_inputs_and_parameters_define_id_before_output(tmp_path):
     params.containerized = True
     collect_identity(job)
     target = tmp_path / "run.json"
+    # The commit is read when the record is written, from the module that
+    # holds the script, so the rule has no parameter that changes with it.
+    import run_record
+
     git = {"git_commit": "one", "git_commit_status": "read", "git_dirty": False}
-    output_job = SimpleNamespace(params=SimpleNamespace(commit=git), input=Files(identity=identity, tables=[]), output=[target])
+    asked = []
+    monkeypatch.setattr(run_record, "module_revision", lambda root: asked.append(root) or dict(git))
+    # Snakemake names the script's folder as the rule file writes it.
+    output_job = SimpleNamespace(params=SimpleNamespace(), scriptdir=str(tmp_path / "module/workflow/rules/../scripts"),
+                                 input=Files(identity=identity, tables=[]), output=[target])
     finish(output_job)
-    output_job.params.commit = dict(git, git_commit="two", git_dirty=True)
+    git.update(git_commit="two", git_dirty=True)
     finish(output_job)
+    assert asked == [(tmp_path / "module").resolve()] * 2
     assert json.loads(target.read_text()) == dict(record, git_commit="two", git_commit_status="read",
                                                   git_dirty=True, tables={})
     params.settings["cut"] = 2
@@ -72,20 +81,42 @@ def test_table_and_vcf_counts_exclude_headers(tmp_path):
     assert file_facts(p, "table")["n_rows"] == 0
 
 
-def test_minimac_count_is_taken_from_kept_site_count(tmp_path):
+def test_minimac_rows_are_counted_from_the_kept_file(tmp_path, monkeypatch):
+    import run_record
+
+    monkeypatch.setattr(run_record, "module_revision", lambda root: {"git_commit": "test"})
     info = tmp_path / "minimac4" / "group.info.gz"
     info.parent.mkdir()
-    info.write_bytes(b"compressed bytes are hashed without decoding")
-    count = tmp_path / "minimac_sites.txt"
-    count.write_text("18\n")
+    with gzip.open(info, "wb") as stream:
+        stream.write(b"SNP\tRsq\nchr1:1:A:C\t0.9\nchr1:2:G:T\t0.4\n")
     source = tmp_path / "identity.json"
     source.write_text("{}")
-    job = SimpleNamespace(params=SimpleNamespace(commit={"git_commit": "test"}, groups=["group"]),
-                          input=Files(identity=source, tables=[], minimac=[info], counts=[count]),
+    job = SimpleNamespace(params=SimpleNamespace(), scriptdir=str(tmp_path), input=Files(identity=source, tables=[], minimac=[info]),
                           output=[tmp_path / "run.json"])
     finish(job)
     facts = json.loads(job.output[0].read_text())["tables"]["minimac4/group.info.gz"]
-    assert facts == dict(file_facts(info, "binary"), n_rows=18)
+    assert facts == dict(file_facts(info, "binary"), n_rows=2)
+
+
+def test_module_revision_reads_the_checkout(tmp_path):
+    import subprocess
+
+    from run_record import module_revision
+
+    assert module_revision(tmp_path)["git_commit_status"] == "not_a_git_checkout"
+    git = ["git", "-C", str(tmp_path), "-c", "user.name=test", "-c", "user.email=test@example.invalid",
+           "-c", "commit.gpgsign=false"]
+    subprocess.check_call([*git, "init", "-q"])
+    (tmp_path / "tracked.txt").write_text("one\n")
+    subprocess.check_call([*git, "add", "tracked.txt"])
+    subprocess.check_call([*git, "commit", "-q", "-m", "first"])
+    head = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    assert module_revision(tmp_path) == {"git_commit": head, "git_commit_status": "read", "git_dirty": False}
+    (tmp_path / "tracked.txt").write_text("two\n")
+    assert module_revision(tmp_path)["git_dirty"] is True
+    # A folder inside a checkout is not the module's own checkout.
+    (tmp_path / "inner").mkdir()
+    assert module_revision(tmp_path / "inner")["git_commit_status"] == "not_a_git_checkout"
 
 
 def test_csv_counts_logical_records(tmp_path):

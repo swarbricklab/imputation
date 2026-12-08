@@ -19,6 +19,5 @@ rule write_run_record:
         record_home / "run.json",
     params:
         mode="finish",
-        commit=module_revision(),
     script:
         "../scripts/run_record.py"
