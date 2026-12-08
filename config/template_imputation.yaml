@@ -1,10 +1,8 @@
 containers:
-  plink:               docker://ghcr.io/swarbricklab/imputation-plink:20260928
   bcftools:            docker://ghcr.io/swarbricklab/imputation-bcftools:20260928
   het:                 docker://ghcr.io/swarbricklab/imputation-het:20260928
   vcftools:            docker://ghcr.io/swarbricklab/imputation-vcftools:20260928
   eagle:               docker://ghcr.io/swarbricklab/imputation-eagle:20260928
-  r:                   docker://ghcr.io/swarbricklab/imputation-r:20260928
   minimac4:            docker://ghcr.io/swarbricklab/imputation-minimac4:1.0.2
   bcftools_biocontainer: docker://quay.io/biocontainers/bcftools:1.21--h8b25389_0
 

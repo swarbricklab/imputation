@@ -124,11 +124,8 @@ probe_tools = {
     "bcftools_biocontainer": (
         ["bcftools"] if record_workflow == "qc" else ["bcftools", "bgzip"]
     ),
-    "plink": ["plink", "plink2"] if record_workflow == "qc" else ["plink2"],
+    "plink": ["plink", "plink2"],
     "r": ["Rscript"],
-    "crossmap": ["CrossMap", "plink2"],
-    "genotypeharmonizer": ["GenotypeHarmonizer", "java"],
-    "plink_bcftools": ["plink2", "bcftools", "bgzip"],
     "bcftools": ["bcftools", "bgzip"],
     "het": ["Rscript", "vcftools"],
     "eagle": ["eagle"],
