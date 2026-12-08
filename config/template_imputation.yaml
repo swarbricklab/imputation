@@ -15,6 +15,14 @@ deps:
   input_vcf: data/snp/genotyping/donors.hg38.vcf.gz
   post_qc_plink: data/snp/plink_qc
   id_map: data/snp/genotyping/id_map.tsv
+  # Optional. A file of raw array ids, one per line. Site statistics (HWE,
+  # missingness, the unobserved-allele test) are then counted over an unrelated
+  # subset of these arrays, chosen with QC's kinship pairs. Unset, they are
+  # counted over QC's unrelated subset.
+  # reference_arrays: config/imputation/reference_arrays.txt
+  # Optional, with reference_arrays: the KING pairs table of a QC run that
+  # keeps it elsewhere than <post_qc_plink>/qc/plink2/relatedness_check.kin0.
+  # kinship_pairs: data/snp/imputation/relatedness/relatedness_check.kin0
 
 outs:
   results: data/snp/imputation
@@ -46,6 +54,16 @@ params:
     # the missingness filter only. Default 50, a rule of thumb: see README.md
     # ("Related samples").
     min_stats_samples: 50
+    # Optional, with deps.reference_arrays. kinship_cutoff is the KING kinship
+    # at or above which two reference arrays count as related; its default is
+    # QC's king_cutoff, read from QC's run record. kinship_table_floor is the
+    # lowest kinship the pairs table reports. Set both for a QC run that has no
+    # run record.
+    # kinship_cutoff: 0.0884
+    # kinship_table_floor: 0.0442
+    # Fewest arrays with two callable haplotypes for a group's R2 in the
+    # per-chromosome haplotype statistics tables. Default and minimum 2.
+    # min_r2_arrays: 2
     # Default false. true drops arrays over 3 SD from their group's mean heterozygosity rate.
     het_remove_outliers: false
     # Minimum MAF applied in post-imputation filtering. 0.05 reproduces the retired

@@ -64,7 +64,7 @@ properties:
       kinship_table_floor: {type: number, minimum: 0}
       kinship_cutoff: {type: number, minimum: 0}
       pre_maf: {type: number}
-      min_stats_samples: {type: integer, minimum: 0}
+      min_stats_samples: {type: integer, minimum: 1}
       post_maf: {type: number}
       post_r2: {type: number}
       impute_format: {type: string, pattern: "(^|,)GT(,|$)"}
