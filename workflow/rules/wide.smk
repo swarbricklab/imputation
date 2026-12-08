@@ -75,7 +75,8 @@ rule exon_view:
         r2=config["params"]["post_r2"],
     # Among exonic biallelic SNPs the view keeps, by class of record:
     # typed records (the probe entered phasing; Minimac writes no IMPUTED), at
-    # any MAF and R2, since they are measured calls; imputed records that pass
+    # any MAF and R2, since a probe measured them (GT is Minimac's call at the
+    # site, and the probe's own call is in MGT); imputed records that pass
     # both floors, including one a withheld probe also measured; and
     # measured-only records on chrX, which no model covers. Measured-only
     # records on autosomes, chrY and chrM stay in the wide file.

@@ -58,8 +58,9 @@ params:
     # Default false. true drops arrays over 3 SD from their group's mean heterozygosity rate.
     het_remove_outliers: false
     # post_maf and post_r2 are floors on imputed records of imputed_filtered.hg38.vcf.gz.
-    # Typed records (the probe entered phasing) are measured calls and are kept at
-    # any MAF and R2; the wide file keeps every record whatever its MAF and R2.
+    # Typed records (a probe measured them and the probe entered phasing) are kept
+    # at any MAF and R2. Their GT is Minimac's call, and the probe's own call is in
+    # MGT. The wide file keeps every record whatever its MAF and R2.
     # Minimum MAF applied in post-imputation filtering. 0.05 reproduces the retired
     # .sif / upstream (which hard-coded MAF >= 0.05 here). 0.01 is a planned, more
     # permissive setting held back until the pipeline reproduces the golden output
