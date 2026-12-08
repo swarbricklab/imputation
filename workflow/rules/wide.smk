@@ -60,6 +60,7 @@ rule exon_view:
         vcf=rules.wide_imputation_parent.output.vcf,
         index=rules.wide_imputation_parent.output.index,
         fai=config["refs"]["hg38_chr_fai"],
+        provenance=rules.input_run_identity.output.header,
     output:
         vcf=out_dir / "imputed_filtered.hg38.vcf.gz",
         index=out_dir / "imputed_filtered.hg38.vcf.gz.csi",
@@ -80,6 +81,10 @@ rule exon_view:
     # records on autosomes, chrY and chrM stay in the wide file.
     # The view is written in the contig order and with the contig lines of
     # refs.hg38_chr_fai, as the file of this name was before the wide parent.
+    # The view takes its ##imputation_run_id from the run that writes it. The
+    # wide file reads the same header file as ancient(), so its own line names
+    # the run that wrote the wide file: after a change of post_maf, post_r2 or
+    # refs.hg38_chr_fai alone, the view is written again and the wide file is not.
     shell:
         """
         tmp=$(mktemp -d "$(dirname {output.vcf:q})/.exon-view.XXXXXXXX")
@@ -87,7 +92,8 @@ rule exon_view:
         bcftools view --no-version --threads $(({threads} - 1)) -m2 -M2 -v snps \
             -i 'EXON=1 && ((IMPUTED=0 && MEASURED_ONLY=0) || (IMPUTED=1 && MAF >= {params.maf} && R2 > {params.r2}) || (MEASURED_ONLY=1 && CHROM=="chrX"))' \
             {input.vcf:q} -Oz -o "$tmp/view.vcf.gz"
-        bcftools view --no-version -h "$tmp/view.vcf.gz" | grep -v '^##contig=' >"$tmp/header"
+        bcftools view --no-version -h "$tmp/view.vcf.gz" | grep -v '^##contig=' \
+            | awk -v hdr={input.provenance:q} '/^##(reference|phasing|imputation_run_id)=/ {{next}} /^#CHROM/ {{while ((getline h < hdr) > 0) print h}} {{print}}' >"$tmp/header"
         bcftools reheader -h "$tmp/header" --fai {input.fai:q} -o "$tmp/ordered.vcf.gz" "$tmp/view.vcf.gz"
         # Sort adds a command line with its temporary path; the reheader drops it.
         bcftools view --no-version -h "$tmp/ordered.vcf.gz" >"$tmp/header"
