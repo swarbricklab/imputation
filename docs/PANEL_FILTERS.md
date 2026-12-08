@@ -12,7 +12,8 @@ cut-off kept and cost on one cohort. It is a menu and recommends no threshold.
   have whole-genome sequencing of the same donor's normal sample: 100 blood
   arrays and 174 tumour arrays.
 - **Sites.** Chromosomes 20 to 22, biallelic SNPs, unless a row says
-  genome-wide.
+  genome-wide. Rows marked "exon view" count the 69,798 typed records of
+  `imputed_filtered.hg38.vcf.gz` over the whole genome.
 - **Wrong at sequenced variants.** The share of an array's genotypes that
   differ from the sequencing genotype, at sites where sequencing calls a
   variant in that donor.
@@ -30,15 +31,17 @@ again before carrying a number to another.
 
 | Field | Where | What it says |
 |---|---|---|
-| `TYPED` | INFO flag | A probe measured the alleles and the probe entered phasing. `GT` is the measured call, phased |
+| `TYPED` | INFO flag | A probe measured the alleles and the probe entered phasing. `GT`, `DS` and `GP` are Minimac's call at a site it was given. They equal the probe's call in `MGT` for all but about 0.15 per cent of genotypes. Where `MGT` is missing, the genotype was filled in by phasing |
 | `IMPUTED` | INFO flag | The model filled the record in. `GT`, `DS` and `GP` are the model's |
 | `MEASURED`, `MEASURED_PROBE`, `MGT` | INFO flag, INFO, FORMAT | A probe measured exactly these alleles. `MGT` is that probe's own call for each array. With `IMPUTED` it means the probe was kept out of phasing |
 | `MEASURED_ONLY` | INFO flag | The phasing reference has no such record. `GT` is the probe's call, and there is no `R2`, `DS` or `GP` |
 | `OTV_RECALLED` | INFO flag | The genotyping module recovered the probe set by recalling an off-target-variant candidate. On a modeled record it is set only when every probe set that measures the alleles was recovered so; an ordinary probe set at the same alleles is used in its place |
 | `R2`, `MAF` | INFO | Minimac's estimated accuracy and minor allele frequency over all arrays of the run |
+| `ER2` | INFO | Typed records only. Minimac's leave-one-out estimate: how well the model predicts the probe's calls when the probe is hidden |
 | `GP`, `DS` | FORMAT | The model's genotype probabilities and dosage for one array |
 | `EXON` | INFO | 1 when the record lies in the configured exon intervals |
 | `AC_REF`, `AN_REF`, `AF_REF` | INFO | Allele counts of the delivered `GT` in the unrelated reference arrays |
+| `NH_<group>`, `AF_HDS_<group>` | INFO | For the unrelated reference arrays of one ancestry group: the number of haplotype dosages that could be read, and their mean, which is the group's ALT frequency by dosage. The header line of each tag gives the number of arrays |
 
 ## What each choice keeps and costs
 
@@ -58,6 +61,12 @@ again before carrying a number to another.
 | Imputed, `R2` above 0.8, inside exons | 5.7 | 2.57 |
 | Imputed, `R2` above 0.8, outside exons | 75.9 | 2.64 |
 | Typed, `MAF` under 0.01 | not counted | 0.51 |
+| Typed, `ER2` 0.9 or more (exon view) | not counted | 0.11 (0.12) |
+| Typed, `ER2` 0.8 to 0.9 (exon view) | not counted | 0.39 (0.42) |
+| Typed, `ER2` 0.5 to 0.8 (exon view) | not counted | 0.70 (0.72) |
+| Typed, `ER2` under 0.5 (exon view) | not counted | 2.07 (1.89) |
+| Typed, the probe's call in `MGT` in place of `GT` (exon view) | not counted | 0.16 |
+| Typed, genotypes with no probe call, filled in by phasing (exon view) | not counted | 8.5 |
 | Measured only, genome-wide | not counted | 6.8, from about 1 to 14 by chromosome |
 | `OTV_RECALLED`, genome-wide | not counted | about 20 |
 
@@ -73,11 +82,38 @@ Reading it:
 - **`GP` is the cheaper way to precision.** It is a statement about one
   genotype, so it drops the doubtful genotypes of a record and keeps the
   rest. A largest `GP` of 0.9 or more, on records with `R2` above 0.8, cuts
-  the error by two thirds and keeps 87 per cent of the genotypes.
+  the error by two thirds and keeps 87 per cent of the genotypes. `GP` is the
+  model's at a typed record too, so it does not show that a probe made the
+  call (see the next section).
 - **`MAF` separates little.** Rare imputed records are worse at the same `R2`
   and hold almost none of the sites that cells are read at.
 - **`EXON` does not separate accuracy.** Sites outside exons are as accurate at
   the same `R2`, and they are most of the sites that cells are read at.
+
+## Typed records: the model's call, the probe's call and filled genotypes
+
+At a typed record `GT`, `DS` and `GP` are Minimac's, and the probe's own call
+is in `MGT`. On the exon view of the cohort:
+
+- **The two calls differ at 0.15 per cent of the genotypes that have a probe
+  call** (0.11 to 0.21 by ancestry group). Where they differ, sequencing
+  agrees with the model at 53 per cent and with the probe at 44 per cent of
+  the genotypes scored in blood arrays (61 and 37 per cent in tumour arrays).
+  Neither call is the safer one to take, and over all typed genotypes the
+  probe's call is wrong a little less often (0.16 against 0.23 per cent of
+  sequenced variants).
+- **`ER2` ranks typed records.** The error rises as `ER2` falls, for `GT`
+  (0.11 to 2.07 per cent) more than for the probe's call (0.10 to 0.91).
+  Typed records with `ER2` under 0.5 are still no worse than the imputed
+  records with `R2` above 0.8 (2.07 against 2.64 per cent).
+- **A missing `MGT` marks a genotype that phasing filled in.** Where the probe
+  made no call, `GT` holds a call all the same: 0.63 per cent of typed
+  genotypes, about 220 for a typical array. Such a genotype is wrong at 3.8
+  per cent of the genotypes scored in blood arrays and 16.6 per cent in
+  tumour arrays (8.5 and 25.8 per cent where sequencing calls a variant). A
+  `GP` value of 1 does not make it a measurement: those genotypes are still
+  wrong at 1.1 and 10.3 per cent. To keep measured genotypes only, drop the
+  genotypes of a typed record whose `MGT` is missing.
 
 ## Records a probe measured that phasing did not use
 
