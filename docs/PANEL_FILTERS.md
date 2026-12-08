@@ -31,7 +31,7 @@ again before carrying a number to another.
 
 | Field | Where | What it says |
 |---|---|---|
-| `TYPED` | INFO flag | A probe measured the alleles and the probe entered phasing. `GT`, `DS` and `GP` are Minimac's call at a site it was given. They equal the probe's call in `MGT` for all but about 0.15 per cent of genotypes. Where `MGT` is missing, the genotype was filled in by phasing |
+| `TYPED` | INFO flag | A probe measured the alleles and the probe entered phasing. `GT`, `DS` and `GP` are Minimac's call at a site it was given. They equal the probe's call in `MGT` for all but about 0.15 per cent of genotypes. Where the probe made no call (`MGT` is `./.`), the genotype was filled in by phasing |
 | `IMPUTED` | INFO flag | The model filled the record in. `GT`, `DS` and `GP` are the model's |
 | `MEASURED`, `MEASURED_PROBE`, `MGT` | INFO flag, INFO, FORMAT | A probe measured exactly these alleles. `MGT` is that probe's own call for each array. With `IMPUTED` it means the probe was kept out of phasing |
 | `MEASURED_ONLY` | INFO flag | The phasing reference has no such record. `GT` is the probe's call, and there is no `R2`, `DS` or `GP` |
@@ -106,14 +106,23 @@ is in `MGT`. On the exon view of the cohort:
   (0.11 to 2.07 per cent) more than for the probe's call (0.10 to 0.91).
   Typed records with `ER2` under 0.5 are still no worse than the imputed
   records with `R2` above 0.8 (2.07 against 2.64 per cent).
-- **A missing `MGT` marks a genotype that phasing filled in.** Where the probe
-  made no call, `GT` holds a call all the same: 0.63 per cent of typed
-  genotypes, about 220 for a typical array. Such a genotype is wrong at 3.8
+- **A no-call in `MGT` marks a genotype that phasing filled in.** Where the
+  probe made no call, `MGT` is the string `./.` (one entry per probe set when
+  several measure the alleles) and `GT` holds a call all the same: 0.63 per
+  cent of typed genotypes, about 220 for a typical array. Such a genotype is wrong at 3.8
   per cent of the genotypes scored in blood arrays and 16.6 per cent in
   tumour arrays (8.5 and 25.8 per cent where sequencing calls a variant). A
   `GP` value of 1 does not make it a measurement: those genotypes are still
-  wrong at 1.1 and 10.3 per cent. To keep measured genotypes only, drop the
-  genotypes of a typed record whose `MGT` is missing.
+  wrong at 1.1 and 10.3 per cent. To keep measured genotypes only, set `GT`
+  to missing where `MGT` holds no called allele:
+
+  ```bash
+  bcftools +setGT in.vcf.gz -- -t q -n . -i 'TYPED=1 & FMT/MGT!~"[01]"'
+  ```
+
+  `DS` and `GP` keep the model's values. The VCF missing value is not the
+  test: `MGT` is `.` only where no probe measured the alleles, so
+  `FMT/MGT="."` selects no typed genotype.
 
 ## Records a probe measured that phasing did not use
 
