@@ -13,12 +13,6 @@ conda-frontend: mamba
 
 # Resource settings per rule
 set-resources:
-  sort_vcf:
-    mem: "4GB"
-    runtime: 5
-  remove_unknowns:
-    mem: "2GB"
-    runtime: 5
   reheader_vcf:
     mem: "2GB"
     runtime: 5
@@ -58,35 +52,6 @@ set-resources:
   update_sex_ancestry:
     mem: "4GB"
     runtime: 5
-  subset_psam_by_ancestry:
-    mem: "2GB"
-    runtime: 5
-  subset_plink_by_ancestry:
-    mem: "4GB"
-    runtime: 5
-  crossmap:
-    mem: "4GB"
-    runtime: 5
-  sort_bed:
-    mem: "4GB"
-    runtime: 5
-  harmonize_hg38:
-    threads: 5
-    mem: "40GB"
-    runtime: 120
-    java_mem: 25
-  plink_to_vcf:
-    threads: 2
-    mem: "2GB"
-    runtime: 5
-  vcf_fixref_hg38:
-    threads: 2
-    mem: "8GB"
-    runtime: 60
-  filter_preimpute_vcf:
-    mem: "2GB"
-    threads: 2
-    runtime: 15
   het:
     threads: 2
     mem: "2GB"
@@ -111,10 +76,6 @@ set-resources:
     threads: 2
     runtime: 90
     mem: "16GB"
-  combine_vcfs_all:
-    threads: 2
-    mem: "32GB"
-    runtime: 250
   # QC reports (rules/imputation_reports.smk). keep_minimac_info joins and
   # compresses one group's Minimac .info files (about 3.7 GB of text per group
   # for 22 chromosomes)
