@@ -152,7 +152,10 @@ def test_run_id_ignores_host_time_and_unread_keys(tmp_path, monkeypatch):
     assert run_id(dict(used, exclude_unobserved_allele=False), [], "3.11.0")["run_id"] != first["run_id"]
 
 
-def test_headerless_tables_count_every_line(tmp_path):
+def test_headerless_tables_count_every_line(tmp_path, monkeypatch):
+    import run_record
+
+    monkeypatch.setattr(run_record, "module_revision", lambda root: {})
     qc = tmp_path / "qc"
     qc.mkdir()
     members = qc / "phasing_population_members.tsv"
@@ -163,7 +166,7 @@ def test_headerless_tables_count_every_line(tmp_path):
     table.write_text("population\tn_arrays\nALL\t2\n")
     source = tmp_path / "identity.json"
     source.write_text("{}")
-    job = SimpleNamespace(params=SimpleNamespace(commit={}), input=Files(identity=source, tables=[members, header, table]),
+    job = SimpleNamespace(params=SimpleNamespace(), scriptdir=str(tmp_path), input=Files(identity=source, tables=[members, header, table]),
                           output=[qc / "run.json"])
     finish(job)
     tables = json.loads((qc / "run.json").read_text())["tables"]
