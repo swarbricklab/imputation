@@ -52,9 +52,6 @@ set-resources:
   pca_projection_assign:
     mem: "4GB"
     runtime: 5
-  separate_indivs:
-    mem: "4GB"
-    runtime: 5
   update_psam:
     mem: "4GB"
     runtime: 5
