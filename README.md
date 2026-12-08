@@ -155,7 +155,7 @@ public version:
 |------|------|---------|
 | VCF manipulation | `bcftools` | 1.10.2 |
 | QC, ancestry, format conversion | `plink` / `plink2` | 1.90b6.21 / 2.00a3.7 |
-| Heterozygosity, site filtering | `vcftools` | 0.1.16 |
+| Heterozygosity | `vcftools` | 0.1.16 |
 | Phasing | `Eagle` | 2.4.1 |
 | Imputation | `Minimac4` | 1.0.2 |
 | Het filter + ancestry-PCA plotting (R scripts) | `R` (`r-base`) | 4.3 |

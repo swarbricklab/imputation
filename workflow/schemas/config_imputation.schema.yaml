@@ -18,7 +18,7 @@ properties:
       genotypeharmonizer: {type: string}
       minimac4: {type: string}
       bcftools_biocontainer: {type: string}
-    required: [bcftools, het, vcftools, eagle, minimac4, bcftools_biocontainer]
+    required: [bcftools, het, eagle, minimac4, bcftools_biocontainer]
   deps:
     type: object
     properties:
