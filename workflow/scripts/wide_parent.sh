@@ -34,18 +34,27 @@ if grep -q '^##INFO=<ID=OTV_RECALLED,' "$tmp/raw.header"; then
     otv=1 otv_field='\t%INFO/OTV_RECALLED'
     columns=$columns,INFO/OTV_RECALLED
 fi
+# Genotyping writes each call's quality as FORMAT/GQ. Where it does, the
+# quality travels with the call in MGT as MGQ, one value per probe. A measured
+# file without GQ gives the file this script wrote before the tag existed.
+gq=0 sample_field='%GT'
+if grep -q '^##FORMAT=<ID=GQ,' "$tmp/raw.header"; then
+    gq=1 sample_field='%GT:%GQ'
+    columns=$columns,FORMAT/MGQ
+fi
 # This small annotation contains all raw measurements per exact ordered
 # allele, including multiple probes, discordant GTs, and missing GTs.
 {
-    awk '/^##fileformat=|^##contig=|^##INFO=<ID=OTV_RECALLED,/{print}
+    awk -v gq="$gq" '/^##fileformat=|^##contig=|^##INFO=<ID=OTV_RECALLED,/{print}
             /^#CHROM/ {
                 print "##INFO=<ID=MEASURED,Number=0,Type=Flag,Description=\"Exact allele present in the measured genotype VCF\">"
                 print "##INFO=<ID=MEASURED_PROBE,Number=.,Type=String,Description=\"Producer probe IDs in MGT order\">"
                 print "##FORMAT=<ID=MGT,Number=.,Type=String,Description=\"Original producer GT strings in MEASURED_PROBE order\">"
+                if (gq) print "##FORMAT=<ID=MGQ,Number=.,Type=Integer,Description=\"Producer genotype quality (FORMAT/GQ) of each MGT call, in MEASURED_PROBE order\">"
                 print
             }' "$tmp/raw.header"
-    bcftools query -f '%CHROM\t%POS\t%ID\t%REF\t%ALT'"$otv_field"'[\t%GT]\n' "$tmp/raw.bcf" |
-        awk -v otv="$otv" -f "$(dirname "$0")/measured_genotypes.awk"
+    bcftools query -f '%CHROM\t%POS\t%ID\t%REF\t%ALT'"$otv_field"'[\t'"$sample_field"']\n' "$tmp/raw.bcf" |
+        awk -v otv="$otv" -v gq="$gq" -f "$(dirname "$0")/measured_genotypes.awk"
 } | bcftools view --no-version -Ob -o "$tmp/measured_annotation.bcf"
 bcftools index "$tmp/measured_annotation.bcf"
 

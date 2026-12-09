@@ -166,3 +166,11 @@ def test_measured_annotation_prefers_ordinary_probes_over_recalled_ones():
         ["MEASURED;MEASURED_PROBE=p3", "MGT", "0/1"],
         ["MEASURED;MEASURED_PROBE=p4,p5", "MGT", "0/1,1/1"],
     ]
+    # With -v gq=1 each call brings its quality, one per probe in the same order
+    scored = "1\t5\tp1\tC\tT\t0/1:30\t1/1:50\n1\t5\tp2\tC\tT\t./.:.\t1/1:7\n1\t9\tp3\tA\tG\t0/0:50\t1:12\n"
+    assert annotate(scored, "-v", "gq=1") == (
+        "1\t5\t.\tC\tT\t.\t.\tMEASURED;MEASURED_PROBE=p1,p2\tMGT:MGQ\t0/1,./.:30,.\t1/1,1/1:50,7\n"
+        "1\t9\t.\tA\tG\t.\t.\tMEASURED;MEASURED_PROBE=p3\tMGT:MGQ\t0/0:50\t1:12\n")
+    # and a recalled probe set still gives way to an ordinary one
+    both = "1\t5\tr1\tC\tT\t1\t1/1:50\n1\t5\tp1\tC\tT\t.\t0/1:22\n"
+    assert annotate(both, "-v", "otv=1", "-v", "gq=1").split("\t")[7:] == ["MEASURED;MEASURED_PROBE=p1", "MGT:MGQ", "0/1:22\n"]

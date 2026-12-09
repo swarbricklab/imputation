@@ -34,6 +34,7 @@ again before carrying a number to another.
 | `TYPED` | INFO flag | A probe measured the alleles and the probe entered phasing. `GT`, `DS` and `GP` are Minimac's call at a site it was given. They equal the probe's call in `MGT` for all but about 0.15 per cent of genotypes. Where the probe made no call (`MGT` is `./.`), the genotype was filled in by phasing |
 | `IMPUTED` | INFO flag | The model filled the record in. `GT`, `DS` and `GP` are the model's |
 | `MEASURED`, `MEASURED_PROBE`, `MGT` | INFO flag, INFO, FORMAT | A probe measured exactly these alleles. `MGT` is that probe's own call for each array. With `IMPUTED` it means the probe was kept out of phasing |
+| `MGQ` | FORMAT | The quality of the probe's call in `MGT`: the genotyping module's `GQ`, the Phred scale of its caller's confidence, capped at 50. A larger value is a surer call. One value per probe set, in `MEASURED_PROBE` order, and missing where the probe made no call. The tag is there when the genotyping run writes `GQ`. A measured-only record carries the same value as `GQ`, the quality of its `GT` |
 | `MEASURED_ONLY` | INFO flag | The phasing reference has no such record. `GT` is the probe's call, and there is no `R2`, `DS` or `GP` |
 | `OTV_RECALLED` | INFO flag | The genotyping module recovered the probe set by recalling an off-target-variant candidate. On a modeled record it is set only when every probe set that measures the alleles was recovered so; an ordinary probe set at the same alleles is used in its place |
 | `R2`, `MAF` | INFO | Minimac's estimated accuracy and minor allele frequency over all arrays of the run |
@@ -67,6 +68,9 @@ again before carrying a number to another.
 | Typed, `ER2` under 0.5 (exon view) | not counted | 2.07 (1.89) |
 | Typed, the probe's call in `MGT` in place of `GT` (exon view) | not counted | 0.16 |
 | Typed, genotypes with no probe call, filled in by phasing (exon view) | not counted | 8.5 |
+| A probe's call, genome-wide | not counted | 0.32 (0.36) |
+| A probe's call with `MGQ` 20 or more, genome-wide | 99.2 per cent of those calls | 0.26 (0.28) |
+| A probe's call with `MGQ` 30 or more, genome-wide | 97.2 per cent of those calls | 0.23 (0.24) |
 | Measured only, genome-wide | not counted | 6.8, from about 1 to 14 by chromosome |
 | `OTV_RECALLED`, genome-wide | not counted | about 20 |
 
@@ -123,6 +127,48 @@ is in `MGT`. On the exon view of the cohort:
   `DS` and `GP` keep the model's values. The VCF missing value is not the
   test: `MGT` is `.` only where no probe measured the alleles, so
   `FMT/MGT="."` selects no typed genotype.
+
+## The quality of a probe's call
+
+`MGQ` is the quality the genotyping module's caller gave the call in `MGT`. It
+describes `GT` where `GT` is the probe's call or follows it: at typed records
+and at measured-only records. At a record with both `MEASURED` and `IMPUTED`,
+`GT` is the model's.
+
+Measured genome-wide on the probe's own call, at sites where sequencing calls
+a variant in the donor:
+
+| Floor on `MGQ` | Blood arrays: calls kept (%) | Blood arrays: wrong at sequenced variants (%) | Tumour arrays: calls kept (%) | Tumour arrays: wrong at sequenced variants (%) |
+|---|---|---|---|---|
+| none | 100 | 0.32 (0.36) | 100 | 1.23 (1.12) |
+| 20 | 99.2 | 0.26 (0.28) | 97.8 | 0.83 (0.82) |
+| 30 | 97.2 | 0.23 (0.24) | 93.8 | 0.58 (0.62) |
+| 40 | 87.2 | 0.21 (0.22) | 81.3 | 0.40 (0.45) |
+
+Reading it:
+
+- **A low floor removes the least sure calls for little.** The calls under 20
+  are 0.8 per cent of a blood array's calls and 2.2 per cent of a tumour
+  array's, and they are wrong at 8.0 and 18.5 per cent.
+- **A tumour array gains most.** A floor of 30 halves its error for 6 per
+  cent of its calls.
+- **The top value is not the safest.** `MGQ` ranks the calls of a probe set
+  whose clusters are apart. A probe set that puts every array in one cluster
+  makes each call with full confidence: at 50, 92 per cent of the blood
+  arrays' wrong calls came from probe sets the genotyping module classes
+  `MonoHighResolution`, which made 1.2 per cent of those calls. The class is
+  in that module's `qc/snpolisher/Ps.performance.txt.gz`, by the probe set id
+  in `MEASURED_PROBE`.
+
+To set `GT` to missing where the probe's call is under a floor:
+
+```bash
+bcftools +setGT in.vcf.gz -- -t q -n . -i 'IMPUTED=0 & FMT/MGQ<20'
+```
+
+`IMPUTED=0` leaves the model's call alone at a record whose probe stayed out
+of phasing. Where several probe sets measure the alleles, one value under the
+floor sets the genotype missing. `DS` and `GP` keep the model's values.
 
 ## Records a probe measured that phasing did not use
 

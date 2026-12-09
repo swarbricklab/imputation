@@ -93,7 +93,8 @@ discards X/Y. This workflow also imputes the autosomes only, and writes a wide f
 every measured allele the model lacks, with its original calls, from the genotyping stage's
 hg38 VCF: on the imputed autosomes, X, Y and the mitochondrial chromosome. Such records carry
 `MEASURED_ONLY`; every exact measured allele carries `MEASURED` and its raw calls in
-`FORMAT/MGT`. Samples are in the imputed file's order.
+`FORMAT/MGT`, with each call's quality in `FORMAT/MGQ` where the genotyping stage writes
+`FORMAT/GQ`. Samples are in the imputed file's order.
 
 **Array/VCF input front-end.** WG1 starts from a populated plink2 pgen/pvar/psam (real `SEX`,
 `Provided_Ancestry`). This version takes the genotyping stage's VCF: `reheader_vcf` relabels
