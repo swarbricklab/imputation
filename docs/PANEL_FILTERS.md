@@ -143,6 +143,32 @@ reason, `unsupported_alleles`, is in `qc/chr<N>.phasing_allele_match.tsv.gz`.
 The exon view (`imputed_filtered.hg38.vcf.gz`) leaves these records out unless
 the imputed call passes its floors.
 
+## chrX, chrY and chrM
+
+No model covers these chromosomes, so every record on them is a probe's own
+call (`MEASURED_ONLY`), with no `R2`, `DS` or `GP`. The wide file holds all
+three. The exon view holds chrX only.
+
+- **A male's calls are haploid.** On chrX outside the regions it shares with
+  chrY, on chrY and on chrM, a genotype is one allele (`0` or `1`), from the
+  sex the genotyping module's caller computed. A female's chrY call is
+  missing.
+- **A recalled probe set can be in the exon view on chrX.** On the autosomes
+  a recalled probe set reaches the view only through the model's call. Its
+  flag is `OTV_RECALLED`.
+
+What to do with these records depends on the use:
+
+| Use | What to do | Why |
+|---|---|---|
+| An identity panel for demultiplexing | Leave the three chromosomes out: `bcftools view -t ^chrX,chrY,chrM` | souporcell reads two alleles from every known genotype and stops at a haploid call. On chrX a cell with one active X shows one allele of a heterozygous site, so the donor looks homozygous there |
+| A check of a donor's sex | chrX records outside the shared regions | A haploid call marks an array the caller found male, and heterozygous calls mark two copies |
+| Demultiplexing on mitochondrial variants | The chrM records of the wide file | One allele per array, the predominant one |
+| Any use where a recalled probe set's error matters | `bcftools view -e 'OTV_RECALLED=1'` | About one of its calls in five is wrong at sequenced variants |
+
+The `OTV_RECALLED` tag is in the header only when the genotyping run recovered a
+probe set, and bcftools stops on this expression in a file without it.
+
 ## Tumour arrays
 
 A tumour array reads higher in every row, because a tumour that has lost an
