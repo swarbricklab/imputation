@@ -599,6 +599,7 @@ rule export_sample_metadata:
         psam=final / "post_qc.psam",
         kin0=rules.relatedness_check.output.kin0,
         smiss=rules.calculate_missingness.output.smiss,
+        id_map=config["deps"]["id_map"],
     output:
         csv=metadata_csv,
     log:
@@ -681,6 +682,23 @@ rule export_sample_metadata:
         missing = smiss.set_index("IID")
         fraction = missing["MISSING_CT"].astype(int) / missing["OBS_CT"].astype(int)
         df["low_call_rate"] = df["IID"].map(fraction.gt(params.missingness_cutoff))
+        # The VCFs and the qc/ tables name an array by its sheet id. A PLINK id
+        # spells a hyphen as an underscore, so gussid and kinship_group, which
+        # are PLINK ids, do not join to them for such an id. array_id does.
+        id_map = pd.read_csv(
+            input.id_map,
+            sep="\t",
+            header=None,
+            names=["array_id", "plink_id"],
+            dtype=str,
+            keep_default_na=False,
+        )
+        to_array = dict(zip(id_map["plink_id"], id_map["array_id"]))
+        if id_map["plink_id"].duplicated().any() or not set(df["IID"]) <= set(
+            to_array
+        ):
+            raise ValueError("Post-QC sample ids and the id map disagree")
+        df["array_id"] = df["IID"].map(to_array)
         # Rename and select final columns
         df = df.rename(columns={"IID": "gussid", "SEX": "sex"})
         df = df[
@@ -694,6 +712,7 @@ rule export_sample_metadata:
                 "kinship_group",
                 "genotype_call_rate",
                 "low_call_rate",
+                "array_id",
             ]
         ]
         df.to_csv(output.csv, index=False)
