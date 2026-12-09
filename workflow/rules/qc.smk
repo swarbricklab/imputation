@@ -294,7 +294,8 @@ rule prune_1000g:
         grep -v "#" {output.bim_old} \
             | awk 'BEGIN{{FS=OFS="\t"}}{{print($3)}}' \
                 >{output.SNPs2keep}
-        grep "#CHROM" {output.data_1000g_key} >{output.bim}
+        # The start of the line: a VCF from APT 2.12.0 also has a "##CHROM=" header line.
+        grep "^#CHROM" {output.data_1000g_key} >{output.bim}
         grep -Ff {output.SNPs2keep} {output.data_1000g_key} >>{output.bim}
         awk 'BEGIN{{FS=OFS="\t"}}NF{{NF-=1}};1' <{output.bim} >{output.bim_temp}
         grep "##" {output.bim_1000g} >{output.bim}
