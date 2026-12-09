@@ -2,13 +2,13 @@ table	column	key_position	type	unit	numerator	denominator	blind_to	written_by	de
 arrays.imputation_qc	array_id	1	id	array				write_array_sex_qc	The array ID in the input VCF.	
 arrays.imputation_qc	sex_plink		category	array				write_array_sex_qc	PLINK call from chromosome X. Empty for an undetermined or unavailable call.	Male|Female
 arrays.imputation_qc	sex_plink_f		float	array				write_array_sex_qc	PLINK chromosome-X inbreeding coefficient used for the sex check.	
-arrays.imputation_qc	sex_mismatch		bool	array				write_array_sex_qc	Whether two known calls disagree. Empty if either call is undetermined or unavailable.	
+arrays.imputation_qc	sex_mismatch		bool	array				write_array_sex_qc	Whether two known calls disagree. Empty if either call is undetermined or unavailable. It cannot contradict a male call made by the genotyping module's APT: APT calls chromosome X outside the pseudoautosomal regions as one copy for an array it calls male, so PLINK reads no heterozygous call there and F is 1 whatever the array's true sex. A male array called female is still seen.	
 arrays.imputation_qc	sex_check_status		category	array				write_array_sex_qc	Whether PLINK checked the array after the sample missingness filter.	checked|removed_by_missingness
 arrays.imputation_qc.calibrated_sex	array_id	1	id	array				calibrated_x_check	Raw array name in the producer VCF.	
 arrays.imputation_qc.calibrated_sex	ancestry_group		category	array				calibrated_x_check	Ancestry group whose reference frequencies were used.	
 arrays.imputation_qc.calibrated_sex	n_reference_arrays		int	array				calibrated_x_check	Female founders in the matched 1000 Genomes superpopulation.	
 arrays.imputation_qc.calibrated_sex	n_x_markers		int	array				calibrated_x_check	Polymorphic non-PAR GRCh37 X markers retained after LD pruning.	
 arrays.imputation_qc.calibrated_sex	n_x_markers_called		int	array				calibrated_x_check	Markers with a genotype in the PLINK per-sample missingness report.	
-arrays.imputation_qc.calibrated_sex	sex_plink_calibrated		category	array				calibrated_x_check	PLINK sex call using external frequencies and LD-pruned non-PAR X markers.	Male|Female
+arrays.imputation_qc.calibrated_sex	sex_plink_calibrated		category	array				calibrated_x_check	PLINK sex call using external frequencies and LD-pruned non-PAR X markers. It cannot contradict a male call made by the genotyping module's APT: APT calls chromosome X outside the pseudoautosomal regions as one copy for an array it calls male, so PLINK reads no heterozygous call there and F is 1 whatever the array's true sex. A male array called female is still seen.	Male|Female
 arrays.imputation_qc.calibrated_sex	sex_plink_calibrated_f		float	array				calibrated_x_check	PLINK chromosome-X F estimate with reference frequencies.	
 arrays.imputation_qc.calibrated_sex	sex_check_status		category	array				calibrated_x_check	Availability of the frequency-calibrated diagnostic for this array.	checked|undetermined|unavailable|no_common_markers|no_reference_population

@@ -140,6 +140,7 @@ rule check_sex:
 
         plink --threads {threads} \
             --bfile {params.out_pfx} \
+            --chr X --from-bp 2699521 --to-bp 154931043 \
             --check-sex \
             --biallelic-only strict \
             --out {params.out_pfx}
