@@ -76,6 +76,15 @@ demultiplexing. (The sibling Powell repo independently uses the symmetric band t
 collapsing borderline ancestry calls under R ≥ 4. We select the PC columns explicitly
 (`pam(scores[, pc_cols], …)`).
 
+**LD pruning before the ancestry PCA and KING** (`prune_1000g`). WG1 prunes the 1000 Genomes
+reference with `--indep-pairwise` and then keeps the markers listed in `.prune.out`, which are
+the ones pruning excludes. This workflow keeps the markers listed in `.prune.in`, which are in
+approximate linkage equilibrium, as the
+[PLINK 2 documentation of `--indep-pairwise`](https://www.cog-genomics.org/plink/2.0/ld)
+describes them and as the module's calibrated X check (`calibrated_x_check.sh`) already does.
+The ancestry PCA and the KING kinship estimates therefore run on about three times as many
+sites.
+
 ### Behavioural changes
 
 **Fully automated, unattended operation.** WG1 prompts the operator interactively — for a
