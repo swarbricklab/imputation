@@ -1,4 +1,3 @@
-
 #! /bin/bash
 
 set -e
@@ -33,7 +32,7 @@ fi
 snakemake $global_profile $workflow_profile \
     --snakefile workflow/Snakefile_qc \
     --configfile config/test_qc.yaml \
-    $@
+    "$@"
 
 # Imputation
 # Preflight (imputation): checked here, not above, because deps.post_qc_plink is
@@ -47,4 +46,4 @@ fi
 snakemake $global_profile $workflow_profile \
     --snakefile workflow/Snakefile_imputation \
     --configfile config/test_imputation.yaml \
-    $@
+    "$@"

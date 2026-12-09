@@ -30,7 +30,7 @@ expected.
 |---|---|---|---|
 | Input | VCF → pgen (`reheader_vcf`; generated psam `SEX=0`/`NONE`) | starts from pgen (real `SEX`/`Provided_Ancestry`) | starts from pgen |
 | het `het_pass` logic | symmetric `&` (fixed) | **OR-bug** — keeps low-het outliers | symmetric `&` |
-| het outlier removal | opt-out, **default keep all** | always removes | always removes |
+| het outlier removal | opt-in, **default keep all** | always removes | always removes |
 | Ancestry method | `pam(PC1–10)`, explicit cols | `pam(scores[,2:11])` — **IID-col bug** | `knn` (caret, PC1–10) |
 | Sex/ancestry mismatch | auto-`UPDATE`, unattended | blank col, **interactive** curation | blank col, interactive |
 | Pre-imputation MAF | single global `pre_maf` (config) | per-ancestry, **interactive prompt** | per-ancestry, interactive |
@@ -44,7 +44,7 @@ expected.
 | Final chr naming | `rename_chromosomes`: natural order, headers stripped (deterministic) | string order, run-varying | string order, run-varying |
 | Relatedness check | yes | no | no |
 | Sample-metadata export | yes | no | no |
-| Tooling | per-rule public OCI images (+conda fallback) | monolithic `.sif` | monolithic `.sif` |
+| Tooling | per-rule public OCI images | monolithic `.sif` | monolithic `.sif` |
 | Reference data | public `dvc import-url` + `prep.sh` | baked / manual | baked / manual |
 
 The sections below explain the *why* behind these differences (all vs WG1).
@@ -138,8 +138,8 @@ demultiplexing):
 
 ## Packaging & reproducibility
 
-- **Containers, not a monolith.** Each rule runs a pinned public tool — a per-rule OCI image
-  by default, or conda as a fallback — replacing the retired monolithic Singularity image.
+- **Containers, not a monolith.** Each rule runs a pinned public tool in a per-rule OCI image,
+  replacing the retired monolithic Singularity image.
   Tool versions are pinned to those the retired `.sif` shipped (bcftools 1.10.2, plink
   1.90b6.21 / plink2 2.00a3.7, vcftools 0.1.16, CrossMap 0.6.5, GenotypeHarmonizer 1.4.23,
   Eagle 2.4.1, Minimac4 1.0.2). See the README.

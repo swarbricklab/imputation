@@ -2,7 +2,7 @@
 # Touch empty placeholder inputs so `snakemake -n` can build both DAGs (QC +
 # imputation) in CI without any real data. Mirrors config/test_{qc,imputation}.yaml.
 set -eu
-mk() { mkdir -p "$(dirname "$1")"; : > "$1"; }
+mk() { mkdir -p "$(dirname "$1")"; [[ -e "$1" ]] || : >"$1"; }
 
 # --- QC leaf inputs ---
 mk .tests/integration/data/test.hg19.vcf.gz

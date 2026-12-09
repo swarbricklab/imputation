@@ -10,6 +10,10 @@
       - resources/1000g/
     outs:
       - data/snp/plink_qc
+      - data/snp/derived_sample_metadata.csv
+      - data/snp/relatedness
+      - data/snp/indiv_missingness
+      - data/snp/pca_sex_checks
       - logs/snp/plink_qc
   imputation:
     cmd: ./modules/imputation/run_imputation.sh

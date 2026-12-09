@@ -99,19 +99,14 @@ public version:
 Versions are pinned to those the upstream monolithic `.sif` shipped — see
 `docs/UPSTREAM_DIFFERENCES.md`.
 
-> **Containerised, with a conda fallback.** The former monolithic image
+> **Containerised.** The former monolithic image
 > (`SNP_imputation_1000g_hg38.sif`) has been retired. **By default** every rule runs
 > from a pinned, public per-rule OCI image under
 > [`ghcr.io/swarbricklab`](https://github.com/orgs/swarbricklab/packages) (built with
-> [absconda(https://github.com/swarbricklab/absconda)), selected via the `containers:` map in the config; run with
+> [absconda](https://github.com/swarbricklab/absconda)), selected via the `containers:` map in the config; run with
 > `--use-singularity` (the bundled `nci` profile already does). GenotypeHarmonizer and
 > Minimac4 (no bioconda package) are baked into their images; the reheader step uses
 > the public `quay.io/biocontainers/bcftools:1.21` image.
->
-> **No Singularity/Apptainer?** Every rule also carries a commented `conda:` directive
-> pointing at `workflow/envs/*.yaml` (the same pinned versions). Uncomment the `conda:`
-> blocks and run with `--use-conda` instead of `--use-singularity` to build the tools
-> from conda — no container runtime required. See issue #23.
 
 ## Reference data and provenance
 
@@ -236,8 +231,8 @@ is given, so through the driver the flag names the config file again:
 
 ## Status
 
-Public, citable (`CITATION.cff`), and reproducible from public inputs — ready for the
-**v1.0.0** release. Runs are deterministic: reruns from identical inputs are byte-identical.
+Public, citable (`CITATION.cff`), and reproducible from public inputs.
+Runs are deterministic: reruns from identical inputs are byte-identical.
 Deliberate divergences from the upstream
 sc-eQTLGen pipeline are documented in `docs/UPSTREAM_DIFFERENCES.md`; planned
 post-1.0 improvements are tracked in the
