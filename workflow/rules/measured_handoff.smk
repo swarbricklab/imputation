@@ -42,9 +42,12 @@ rule prepare_measured_chromosome:
         vcf=temp(out_dir / "measured/chr{chr}.input.vcf.gz"),
     container:
         config["containers"]["bcftools"]
+    # Phasing reads the calls alone: any other FORMAT field of the measured
+    # file, such as genotyping's GQ, stays out of Eagle's input and reaches
+    # the wide file through wide_parent.sh.
     shell:
         """
-        bcftools view -S {input.samples:q} -r chr{wildcards.chr} {input.vcf:q}##idx##{input.index:q} -Ou | bcftools annotate --rename-chrs {input.map:q} -Ob -o {output.selected:q}
+        bcftools view -S {input.samples:q} -r chr{wildcards.chr} {input.vcf:q}##idx##{input.index:q} -Ou | bcftools annotate -x ^FORMAT/GT --rename-chrs {input.map:q} -Ob -o {output.selected:q}
         bcftools reheader -s {input.id_map:q} {output.selected:q} -o {output.selected_iid:q}
         bcftools query -f '%CHROM\\t%POS\\n' {output.selected_iid:q} | sort -u >{output.positions:q}
         if test -s {output.positions:q}; then
