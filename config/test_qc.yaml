@@ -5,7 +5,7 @@ containers:
   bcftools:            docker://ghcr.io/swarbricklab/imputation-bcftools:20260928
   het:                 docker://ghcr.io/swarbricklab/imputation-het:20260928
   vcftools:            docker://ghcr.io/swarbricklab/imputation-vcftools:20260928
-  eagle:               docker://ghcr.io/swarbricklab/imputation-eagle:20260928
+  eagle:               docker://ghcr.io/swarbricklab/imputation-eagle:2.4.1
   r:                   docker://ghcr.io/swarbricklab/imputation-r:20260928
   plink_bcftools:      docker://ghcr.io/swarbricklab/imputation-plink-bcftools:2.00a3.7
   genotypeharmonizer:  docker://ghcr.io/swarbricklab/imputation-genotypeharmonizer:1.4.23
