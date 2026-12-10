@@ -98,6 +98,7 @@ set-resources:
     mem: "4GB"
     runtime: 10
   haplotype_stats:
+    threads: 4
     mem: "16GB"
     runtime: 120
   # The BGZF annotation table and its index share job-local scratch.

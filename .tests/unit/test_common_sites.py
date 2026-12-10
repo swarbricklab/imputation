@@ -77,6 +77,40 @@ def test_annotation_roundtrip(tmp_path):
     assert out.read_bytes() == old
 
 
+def test_worker_pool_writes_the_same_bytes_and_passes_errors_on(tmp_path):
+    import pytest
+
+    native, groups, manifest, header = (tmp_path / s for s in ("sites.gz", "groups", "pop", "hdr"))
+    groups.write_text("A\tALL,REFERENCE,G0\nB\tALL,REFERENCE,G0\nC\tALL,G0_ARRAYS\n")
+    manifest.write_text("population\tancestry_group\tn_arrays\nALL\t\t3\nREFERENCE\t\t2\nG0\tX\t2\n")
+    head = "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tC\tB\tA\n"
+    rng = np.random.default_rng(1)
+    lines = []
+    for pos in range(1, 701):  # three batches of 256 records, the last one short
+        cells = []
+        for _ in range(3):
+            h = rng.random(2).round(3)
+            gt = "|".join(str(int(x > 0.5)) for x in h)
+            cells.append(f"{gt}:{h.sum():.3f}:{'.' if pos % 97 == 0 else f'{h[0]:g},{h[1]:g}'}")
+        lines.append(f"1\t{pos}\t.\tC\tT\t.\t.\t.\tGT:DS:HDS\t" + "\t".join(cells) + "\n")
+    with gzip.open(native, "wt") as f:
+        f.write(head + "".join(lines))
+    tables = {}
+    for workers in (1, 3):
+        out = tmp_path / f"out{workers}.gz"
+        write_stats(native, groups, manifest, out, header, 2, workers=workers)
+        tables[workers] = (out.read_bytes(), header.read_bytes())
+    assert tables[3] == tables[1]
+    with gzip.open(tmp_path / "out1.gz", "rt") as f:
+        assert sum(1 for _ in f) == 701
+    # Negative control: a third allele in the second batch stops the run.
+    lines[300] = "1\t301\t.\tC\tT\t.\t.\t.\tGT:DS:HDS\t0|0:0:0,0\t0|0:0:0,0\t0|2:1:0,1\n"
+    with gzip.open(native, "wt") as f:
+        f.write(head + "".join(lines))
+    with pytest.raises(ValueError, match="biallelic"):
+        write_stats(native, groups, manifest, tmp_path / "bad.gz", header, 2, workers=3)
+
+
 def test_sparse_kinship_table_is_rejected():
     import pytest
     from phasing_samples import checked_cutoff
