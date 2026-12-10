@@ -58,16 +58,22 @@ fi
 } | bcftools view --no-version -Ob -o "$tmp/measured_annotation.bcf"
 bcftools index "$tmp/measured_annotation.bcf"
 
+# Both set operations compare exact alleles at measured positions, so they read
+# only the model's records at those positions, cut out by index.
+bcftools query -f '%CHROM\t%POS\t%END\n' "$tmp/raw.bcf" | uniq >"$tmp/raw.regions"
+bcftools view --no-version -R "$tmp/raw.regions" "$model" -Ob -o "$tmp/model.bcf"
+bcftools index "$tmp/model.bcf"
+
 # The raw-only stream can contain multiple probes with the same alleles.
 # Each row retains its native fields and gets its own measured provenance.
-bcftools isec -c none -n=1 -w1 "$tmp/raw.bcf" "$model" -Ov |
+bcftools isec -c none -n=1 -w1 "$tmp/raw.bcf" "$tmp/model.bcf" -Ov |
     awk -f "$(dirname "$0")/mark_measured_only.awk" |
     bcftools view --no-version -Ob -o "$tmp/measured.bcf"
 bcftools index "$tmp/measured.bcf"
 
 # Annotate the small modeled/measured intersection. Its GT, GP and DS
 # remain modeled, including where the raw call was missing.
-bcftools isec -c none -n=2 -w2 "$tmp/measured_annotation.bcf" "$model" -Ob -o "$tmp/intersection.bcf"
+bcftools isec -c none -n=2 -w2 "$tmp/measured_annotation.bcf" "$tmp/model.bcf" -Ob -o "$tmp/intersection.bcf"
 bcftools index "$tmp/intersection.bcf"
 bcftools annotate --no-version --pair-logic exact -a "$tmp/measured_annotation.bcf" \
     -c "$columns" -Ob -o "$tmp/overlap.bcf" "$tmp/intersection.bcf"

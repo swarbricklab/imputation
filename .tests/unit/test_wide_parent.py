@@ -96,9 +96,9 @@ def run(*args):
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
-def build_wide(d, measured):
+def build_wide(d, measured, model_text=MODEL):
     model, raw = d / "model.vcf.gz", d / "raw.vcf.gz"
-    run("bcftools", "view", "-Oz", "-o", str(model), str(write(d / "m.vcf", MODEL)))
+    run("bcftools", "view", "-Oz", "-o", str(model), str(write(d / "m.vcf", model_text)))
     run("bcftools", "index", str(model))
     run("bcftools", "view", "-Oz", "-o", str(raw), str(write(d / "r.vcf", measured)))
     run("bcftools", "index", "-t", str(raw))
@@ -126,6 +126,31 @@ def wide(tmp_path_factory):
 @pytest.fixture(scope="module")
 def wide_with_quality(tmp_path_factory):
     return build_wide(tmp_path_factory.mktemp("wide_gq"), with_qualities(MEASURED))
+
+
+# The script reads the model only at measured positions. Here the model also has
+# records around them: two alleles at one position, a deletion that starts before
+# a measured position, a record inside a measured deletion, and one far away.
+SLICED_MODEL = MODEL.replace(
+    "1 31 intron",
+    """1 11 del_over_12 AC A . PASS IMPUTED;MAF=0.3;R2=0.95 GT 0|1 0|0
+1 12 multi_a C A . PASS IMPUTED;MAF=0.3;R2=0.95 GT 0|1 0|0
+1 12 multi_t C T . PASS IMPUTED;MAF=0.3;R2=0.95 GT 1|1 0|1
+1 13 in_deletion G A . PASS IMPUTED;MAF=0.3;R2=0.95 GT 0|0 0|1
+1 31 intron""",
+)
+SLICED_MEASURED = MEASURED.replace(
+    "chrX 9 p_x_only",
+    """chr1 12 p12_t C T . PASS . GT 0/1 1/1
+chr1 12 p12_g C G . PASS . GT 0/0 0/1
+chr1 12 p12_del CG C . PASS . GT 0/0 ./.
+chrX 9 p_x_only""",
+)
+
+
+@pytest.fixture(scope="module")
+def wide_sliced(tmp_path_factory):
+    return build_wide(tmp_path_factory.mktemp("wide_sliced"), SLICED_MEASURED, SLICED_MODEL)
 
 
 def sample_tags(vcf, tags):
@@ -279,3 +304,19 @@ def test_the_guides_floor_on_quality_sets_only_probe_led_calls_missing(wide_with
         (("chrX", 9, "G"), "B"): "./.",  # measured only, quality 17
         (("chrM", 23, "A"), "B"): ".",  # measured only and haploid, quality 8
     }  # unchanged: the model's call where a withheld probe has quality 9 (chr1:8)
+
+
+def test_model_records_around_measured_positions(wide, wide_sliced):
+    recs = records(wide_sliced)
+    # The probe's allele of the two at one position takes the probe; the other does not.
+    assert (recs[("chr1", 12, "T")]["measured"], recs[("chr1", 12, "T")]["probe"]) == ("1", "p12_t")
+    assert (recs[("chr1", 12, "A")]["measured"], recs[("chr1", 12, "A")]["probe"]) == ("0", ".")
+    # Probe alleles the model lacks are measured only, the deletion among them.
+    for key, probe in [(("chr1", 12, "G"), "p12_g"), (("chr1", 12, "C"), "p12_del")]:
+        assert (recs[key]["only"], recs[key]["probe"]) == ("1", probe), key
+    # Model records that only overlap a measured position pass through unmeasured.
+    for key in [("chr1", 11, "A"), ("chr1", 13, "A")]:
+        assert (recs[key]["imputed"], recs[key]["measured"]) == ("1", "0"), key
+    # Every other record is as in the file without them.
+    added = {("chr1", p, a) for p, a in [(11, "A"), (12, "A"), (12, "T"), (12, "G"), (12, "C"), (13, "A")]}
+    assert {k: r for k, r in recs.items() if k not in added} == records(wide)
