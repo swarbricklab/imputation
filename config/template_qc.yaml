@@ -21,6 +21,10 @@ refs:
 
 params:
   indiv_missingness_mind: 0.05
+  # Optional (default false). An array whose share of missing calls is over
+  # indiv_missingness_mind is kept and flagged low_call_rate in the metadata.
+  # true removes such arrays, as the workflow did before.
+  # remove_low_call_rate_arrays: false
   king_cutoff: 0.0884          # 2nd-degree+ relatives are left out of the unrelated subset used for variant statistics
   king_table_cutoff: 0.0442    # 3rd-degree+ pairs appear in the .kin0 report
   king_duplicate_cutoff: 0.3   # same-donor threshold, optional (default 0.3); rationale in README.md ("Related samples")

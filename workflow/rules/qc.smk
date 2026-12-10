@@ -88,7 +88,11 @@ rule indiv_missingness:
     container:
         config["containers"]["plink"]
     params:
-        mind=config["params"]["indiv_missingness_mind"],
+        mind=(
+            "--mind " + str(config["params"]["indiv_missingness_mind"])
+            if config["params"].get("remove_low_call_rate_arrays", False)
+            else ""
+        ),
         in_pfx=lambda w, input: pfx(input.pgen, ".pgen"),
         out_pfx=lambda w, output: pfx(output.pgen, ".pgen"),
     # conda:
@@ -98,7 +102,7 @@ rule indiv_missingness:
         plink2 --threads {threads} \
             --pfile {params.in_pfx} \
             --make-pgen 'psam-cols='fid,parents,sex,phenos \
-            --mind {params.mind} \
+            {params.mind} \
             --out {params.out_pfx}
         mv {params.out_pfx}.log {log}
         """
@@ -601,6 +605,7 @@ rule export_sample_metadata:
         logs / "export_sample_metadata.log",
     params:
         duplicate_cutoff=config["params"]["king_duplicate_cutoff"],
+        missingness_cutoff=config["params"]["indiv_missingness_mind"],
     run:
         psam_df = pd.read_csv(input.psam, sep="\t", dtype=str)
         # Select relevant columns
@@ -667,6 +672,15 @@ rule export_sample_metadata:
         smiss = pd.read_csv(input.smiss, sep="\t", dtype=str)
         call_rate = dict(zip(smiss["IID"], 1 - smiss["F_MISS"].astype(float)))
         df["genotype_call_rate"] = df["IID"].map(call_rate).round(6)
+        if smiss["IID"].duplicated().any() or not set(df["IID"]) <= set(
+            smiss["IID"]
+        ):
+            raise ValueError(
+                "Sample missingness table and post-QC sample identity disagree"
+            )
+        missing = smiss.set_index("IID")
+        fraction = missing["MISSING_CT"].astype(int) / missing["OBS_CT"].astype(int)
+        df["low_call_rate"] = df["IID"].map(fraction.gt(params.missingness_cutoff))
         # Rename and select final columns
         df = df.rename(columns={"IID": "gussid", "SEX": "sex"})
         df = df[
@@ -679,6 +693,7 @@ rule export_sample_metadata:
                 "reference_superpopulation_id",
                 "kinship_group",
                 "genotype_call_rate",
+                "low_call_rate",
             ]
         ]
         df.to_csv(output.csv, index=False)

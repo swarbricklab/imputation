@@ -48,6 +48,7 @@ properties:
   params:
     type: object
     properties:
+      remove_low_call_rate_arrays: {type: boolean}
       indiv_missingness_mind: {type: number}
       king_cutoff: {type: number}
       king_table_cutoff: {type: number}

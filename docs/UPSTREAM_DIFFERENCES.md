@@ -84,7 +84,8 @@ per-ancestry pre-imputation MAF, and to curate sex/ancestry mismatches (it write
 supplied sex and reports PLINK's sex checks beside it, auto-sets `UPDATE` for every ancestry
 mismatch (to the PCA value) and takes thresholds from config, so **no sample is dropped for a
 sex/ancestry mismatch**. Related samples are kept too
-(see *Related samples kept* below). Appropriate for an array cohort with no curated phenotype;
+(see *Related samples kept* below), and so are arrays over the `--mind` missingness threshold,
+unless `remove_low_call_rate_arrays: true`. Appropriate for an array cohort with no curated phenotype;
 it is not a provided-vs-inferred QC gate.
 
 **X/Y reinsertion** (`get_preimpute_XY`, `reinsert_XY`). WG1 images autosomes 1–22 only and

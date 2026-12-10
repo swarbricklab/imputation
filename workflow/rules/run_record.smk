@@ -16,6 +16,9 @@ if record_workflow == "qc":
             "king_duplicate_cutoff",
         )
     }
+    run_params["remove_low_call_rate_arrays"] = bool(
+        given_params.get("remove_low_call_rate_arrays", False)
+    )
 else:
     run_params = {
         key: given_params[key]
