@@ -1,0 +1,175 @@
+# Shared by both workflows, after each workflow sets record_workflow.
+from snakemake.common import is_local_file, parse_uri
+
+# The parameters the rules read, with the default each rule applies. They are
+# written back into config["params"], so a rule and the run record read one
+# value. Only these enter run_id; a key no rule reads is listed as ignored.
+given_params = dict(config["params"])
+if record_workflow == "qc":
+    run_params = {
+        key: given_params[key]
+        for key in (
+            "indiv_missingness_mind",
+            "ld_prune",
+            "king_cutoff",
+            "king_table_cutoff",
+            "king_duplicate_cutoff",
+        )
+    }
+else:
+    run_params = {
+        key: given_params[key]
+        for key in (
+            "pre_maf",
+            "snp_missing_pct",
+            "snp_hwe",
+            "chunk_length",
+            "impute_format",
+            "post_maf",
+            "post_r2",
+        )
+    }
+    run_params.update(
+        chromosomes=chromosomes,
+        min_stats_samples=int(given_params.get("min_stats_samples", 50)),
+        het_remove_outliers=bool(given_params.get("het_remove_outliers", False)),
+    )
+ignored_keys = sorted(set(given_params) - set(run_params))
+config["params"].update(
+    {key: value for key, value in run_params.items() if value is not None}
+)
+
+
+record_home = (final if record_workflow == "qc" else out_dir) / "qc"
+record_inputs = {
+    "input_vcf": (config["deps"]["input_vcf"], "vcf"),
+    "id_map": (config["deps"]["id_map"], "rows"),
+}
+record_settings = dict(run_params)
+if record_workflow == "qc":
+    record_inputs["input_psam"] = (config["deps"]["input_psam"], "table")
+    for role, path in config["refs"]["1000g"].items():
+        record_inputs["1000g_" + role] = (
+            path,
+            {"psam": "table", "pvar": "vcf"}.get(role, "binary"),
+        )
+    record_container_roles = ["bcftools_biocontainer", "plink", "r"]
+else:
+    record_settings.update(
+        chromosomes=chromosomes,
+        min_stats_samples=int(record_settings.get("min_stats_samples", 50)),
+        het_remove_outliers=bool(record_settings.get("het_remove_outliers", False)),
+    )
+    for suffix, kind in (("psam", "table"), ("pvar", "vcf"), ("pgen", "binary")):
+        record_inputs["post_qc_" + suffix] = (
+            post_qc_plink / ("post_qc." + suffix),
+            kind,
+        )
+    record_inputs["unrelated_sample_ids"] = (
+        post_qc_plink / "unrelated_sample_ids.txt",
+        "rows",
+    )
+    kinds = {
+        "vcf": "vcf",
+        "bed": "rows",
+        "int2chr": "rows",
+        "chr2int": "rows",
+        "hg38_chr_fai": "rows",
+    }
+    for role, path in config["refs"].items():
+        if role not in ("impute", "phasing"):
+            record_inputs["reference_" + role] = (path, kinds.get(role, "binary"))
+    for chrom in chromosomes:
+        record_inputs["phasing_chr" + str(chrom)] = (
+            Path(config["refs"]["phasing"]) / ("chr" + str(chrom) + ".bcf"),
+            "binary",
+        )
+        record_inputs["imputation_chr" + str(chrom)] = (
+            Path(config["refs"]["impute"]) / ("chr" + str(chrom) + ".m3vcf.gz"),
+            "binary",
+        )
+    record_container_roles = [
+        "plink",
+        "crossmap",
+        "genotypeharmonizer",
+        "plink_bcftools",
+        "bcftools",
+        "het",
+        "eagle",
+        "minimac4",
+        "bcftools_biocontainer",
+        "vcftools",
+    ]
+
+
+# Tools used in each role; one image can supply different tools to the two workflows.
+probe_tools = {
+    "bcftools_biocontainer": (
+        ["bcftools"] if record_workflow == "qc" else ["bcftools", "bgzip"]
+    ),
+    "plink": ["plink", "plink2"] if record_workflow == "qc" else ["plink2"],
+    "r": ["Rscript"],
+    "crossmap": ["CrossMap", "plink2"],
+    "genotypeharmonizer": ["GenotypeHarmonizer", "java"],
+    "plink_bcftools": ["plink2", "bcftools", "bgzip"],
+    "bcftools": ["bcftools", "bgzip"],
+    "het": ["Rscript", "vcftools"],
+    "eagle": ["eagle"],
+    "minimac4": ["minimac4"],
+    "vcftools": ["vcftools", "bgzip"],
+}
+local_images = {
+    role: parse_uri(config["containers"][role]).uri_path
+    for role in record_container_roles
+    if workflow.use_singularity and is_local_file(config["containers"][role])
+}
+version_files = []
+for role in record_container_roles:
+    version_path = record_home / ".versions" / (role + ".tsv")
+    version_files.append(version_path)
+
+    rule:
+        name:
+            "record_versions_" + role
+        input:
+            script=Path(workflow.basedir) / "scripts/tool_versions.sh",
+            image=[local_images[role]] if role in local_images else [],
+        output:
+            temp(version_path),
+        container:
+            config["containers"][role]
+        params:
+            tools=probe_tools[role],
+            use_container=workflow.use_singularity,
+        shell:
+            "bash {input.script:q} {params.tools:q} > {output:q}"
+
+
+# The imputation workflow stamps run_id into its VCF header from this file. It
+# is kept, and its reader takes it as ancient(), so that writing the record
+# again does not plan the VCF, and every temporary file behind it, again.
+run_header = (
+    {} if record_workflow == "qc" else {"header": record_home / "run_header.txt"}
+)
+
+
+rule input_run_identity:
+    input:
+        files=[value[0] for value in record_inputs.values()],
+        versions=version_files,
+        local_images=list(local_images.values()),
+    output:
+        **run_header,
+        identity=temp(record_home / ".run_inputs.json"),
+    params:
+        mode="identity",
+        containerized=workflow.use_singularity,
+        local_images=local_images,
+        workflow_name=record_workflow,
+        labels=list(record_inputs),
+        kinds=[value[1] for value in record_inputs.values()],
+        settings=record_settings,
+        ignored_keys=ignored_keys,
+        containers={role: config["containers"][role] for role in record_container_roles},
+    script:
+        "../scripts/run_record.py"
