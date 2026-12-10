@@ -46,9 +46,6 @@ set-resources:
   pca_projection_assign:
     mem: "4GB"
     runtime: 5
-  update_psam:
-    mem: "4GB"
-    runtime: 5
   update_sex_ancestry:
     mem: "4GB"
     runtime: 5

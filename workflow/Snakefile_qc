@@ -25,6 +25,17 @@ include: "rules/qc_reports.smk"
 include: "rules/qc_record.smk"
 
 
+# Seconds of Python, awk or cp on small files: run in the Snakemake process,
+# with no cluster job and its queue wait.
+localrules:
+    update_psam,
+    prepare_update,
+    write_array_sex_qc,
+    export_unrelated_ids,
+    export_sample_metadata,
+    write_run_record,
+
+
 rule all:
     input:
         record=rules.write_run_record.output,
