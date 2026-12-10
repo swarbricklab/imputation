@@ -132,7 +132,7 @@ ggsave(plot_PCs_medoids, filename = plot_path, height = 5, width = 12)
 
 sex_check %>%
   filter(STATUS == "PROBLEM") %>%
-  mutate(`UPDATE/REMOVE/KEEP` = "UPDATE") %>%
+  mutate(`UPDATE/REMOVE/KEEP` = "KEEP") %>%
   write_tsv(sexcheck_path, na = "")
 
 anc_mismatch <- df4plots[which(df4plots$Plot == "Projected Data Assignments vs Original Assignments" & df4plots$Final_Assignment != "Matched"),]
