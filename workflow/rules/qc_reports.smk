@@ -71,6 +71,8 @@ rule calibrated_x_check:
         markers=qc_reports / "plink/calibrated_x_markers.tsv.gz",
     log:
         logs / "plink/calibrated_x_check.log",
+    group:
+        "sex_ancestry_update"
     container:
         config["containers"]["plink"]
     params:

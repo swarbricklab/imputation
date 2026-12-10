@@ -14,9 +14,12 @@ conda-frontend: mamba
 # Resource settings per rule
 set-resources:
   reheader_vcf:
-    mem: "2GB"
+    mem: "4GB"
     runtime: 5
   run_plink:
+    mem: "4GB"
+    runtime: 5
+  calculate_missingness:
     mem: "4GB"
     runtime: 5
   indiv_missingness:
@@ -26,7 +29,7 @@ set-resources:
     mem: "4GB"
     runtime: 5
   find_common_snps:
-    mem: "8GB"
+    mem: "4GB"
     runtime: 5
   extract_common_snps:
     mem: "4GB"
@@ -46,9 +49,15 @@ set-resources:
   pca_projection_assign:
     mem: "4GB"
     runtime: 5
+  relatedness_check:
+    mem: "4GB"
+    runtime: 5
   update_sex_ancestry:
     mem: "4GB"
     runtime: 5
+  calibrated_x_check:
+    mem: "4GB"
+    runtime: 10
   het:
     threads: 2
     mem: "2GB"

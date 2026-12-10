@@ -11,6 +11,8 @@ rule reheader_vcf:
         vcf=temp(out_dir / "vcf/reheader.hg19.vcf"),
     log:
         logs / "vcf_reheader.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["bcftools_biocontainer"]
     shell:
@@ -29,6 +31,8 @@ rule run_plink:
         pvar=temp(out_dir / "plink/plink.pvar"),
     log:
         logs / "plink/run_plink.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -56,6 +60,8 @@ rule calculate_missingness:
         smiss=temp(out_dir / "indiv_missingness/sample_missingness.smiss"),
     log:
         logs / "plink/calculate_missingness.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -85,6 +91,8 @@ rule indiv_missingness:
         psam=out_dir / "indiv_missingness/indiv_missingness.psam",
     log:
         logs / "plink/indiv_missingness.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -121,6 +129,8 @@ rule check_sex:
         sexcheck_tsv=temp(out_dir / "check_sex/check_sex.sexcheck.tsv"),
     log:
         logs / "plink/check_sex.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -165,6 +175,8 @@ rule find_common_snps:
         snps_1000g=temp(out_dir / "common_snps/snps_1000g.tsv"),
     log:
         logs / "find_common_snps.log",
+    group:
+        "plink_qc"
     shell:
         """
         exec >{log} 2>&1
@@ -193,6 +205,8 @@ rule extract_common_snps:
         psam_1000g=temp(out_dir / "common_snps/subset_1000g.psam"),
     log:
         logs / "plink/extract_common_snps.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -250,6 +264,8 @@ rule prune_1000g:
         SNPs2keep=temp(out_dir / "common_snps/SNPs2keep.txt"),
     log:
         logs / "plink/prune_1000g.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -319,6 +335,8 @@ rule final_pruning:  ### put in contingency for duplicated snps - remove from bo
         fam=temp(out_dir / "common_snps/final_subset_pruned_data.psam"),
     log:
         logs / "plink/final_pruning.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -377,6 +395,8 @@ rule relatedness_check:
         in_id=out_dir / "relatedness/relatedness_check.king.cutoff.in.id",
     log:
         logs / "plink/relatedness_check.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -418,6 +438,8 @@ rule pca_1000g:
         eig=temp(out_dir / "pca_projection/subset_pruned_1000g_pcs.eigenval"),
     log:
         logs / "plink/pca_1000g.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -456,6 +478,8 @@ rule pca_project:
         ),
     log:
         logs / "plink/pca_project.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["plink"]
     params:
@@ -502,6 +526,8 @@ rule pca_projection_assign:
     #     "../envs/r.yaml"
     log:
         logs / "pca_projection_assign.log",
+    group:
+        "plink_qc"
     container:
         config["containers"]["r"]
     script:
@@ -551,6 +577,8 @@ rule update_sex_ancestry:
         psam=final / "post_qc.psam",
     log:
         logs / "update_sex_ancestry.log",
+    group:
+        "sex_ancestry_update"
     container:
         config["containers"]["plink"]
     params:
