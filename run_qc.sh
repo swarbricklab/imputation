@@ -1,4 +1,3 @@
-
 #! /bin/bash
 
 set -e
@@ -32,4 +31,4 @@ fi
 snakemake $global_profile $workflow_profile \
     --snakefile modules/$module/workflow/Snakefile_qc \
     --configfile config/$module/config_qc.yaml \
-    $@
+    "$@"

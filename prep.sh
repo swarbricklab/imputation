@@ -47,7 +47,7 @@ while [[ $# -gt 0 ]]; do
         --what)       what="${2:-}"; shift 2 ;;
         --configfile) configfile="${2:-}"; shift 2 ;;
         --force)      force="true"; shift ;;
-        -h|--help)    sed -n '3,45p' "$0" | cut -c 3-; exit 0 ;;
+        -h|--help)    sed -n '3,38p' "$0" | cut -c 3-; exit 0 ;;
         *)            echo "ERROR: unknown argument: $1" >&2; exit 1 ;;
     esac
 done
@@ -121,8 +121,19 @@ sys.exit(0 if (d.get("refs") or {}).get("impute") else 1)
 PY
     then
         echo "Liftover chain (imputation stage):"
-        local chain="resources/liftover/GRCh37_to_GRCh38.chain.gz"
-        [[ -s "$chain" ]] && ok "$chain" || bad "missing: $chain -- 'dvc pull $chain.dvc'"
+        # The chain refs.chain names, which CrossMap reads. A consumer can keep
+        # it anywhere; the module's own copy is
+        # resources/liftover/GRCh37_to_GRCh38.chain.gz.
+        local chain
+        chain="$(python3 - "$configfile" <<'PY'
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1])) or {}
+print((d.get("refs") or {}).get("chain") or "")
+PY
+)"
+        if [[ -z "$chain" ]]; then bad "refs.chain is not set in $configfile"
+        elif [[ -s "$chain" ]]; then ok "$chain"
+        else bad "missing or empty: $chain -- check refs.chain, or 'dvc pull resources/liftover/GRCh37_to_GRCh38.chain.gz.dvc' for the module's copy"; fi
         echo
     fi
 

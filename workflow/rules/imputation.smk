@@ -7,7 +7,15 @@ rule subset_psam_by_ancestry:
         logs / "subset_psam_by_ancestry/subset_{ancestry}.log",
     shell:
         """
-        grep "{wildcards.ancestry}" {input.psam} >{output.keep} 2>{log}
+        # Keep the rows whose Provided_Ancestry column, found by its header
+        # name, equals the group. A match anywhere in the row would also keep
+        # an array of another group whose id contains the group's code. Like
+        # the grep this replaces, it fails when no row matches
+        awk -F'\t' -v group={wildcards.ancestry:q} '
+            NR == 1 {{for (i = 1; i <= NF; i++) if ($i == "Provided_Ancestry") col = i; next}}
+            col && $col == group {{print; n++}}
+            END {{exit (n == 0)}}
+        ' {input.psam} >{output.keep} 2>{log}
         """
 
 
@@ -197,10 +205,13 @@ rule vcf_fixref_hg38:
     #     "../envs/bcftools.yaml"
     shell:
         """
+        # Every command writes its messages to the log, the statistics of
+        # +fixref among them. Snakemake's bash runs with pipefail, so a failure
+        # anywhere in the pipe fails the rule
+        exec 2>{log}
         bcftools +fixref {input.data_vcf} -- -f {input.fasta} -i {input.vcf} \
-            | bcftools norm --check-ref x -f {input.fasta} -Oz -o {output.vcf} \
-                2>{log}
-        bcftools index {output.vcf} 2>>{log}
+            | bcftools norm --check-ref x -f {input.fasta} -Oz -o {output.vcf}
+        bcftools index {output.vcf}
         """
 
 
@@ -294,15 +305,15 @@ rule filter_preimpute_vcf:
         fi
 
         #Apply the variant filter to all samples, then drop variants with
-        #abnormal alleles and duplicates
+        #abnormal alleles and duplicates. Every command of the pipe writes its
+        #messages to the log
         "${{source_cmd[@]}}" 2>>{log} \
-            | bcftools filter -i "$keep_expr" \
-            | bcftools filter -e 'REF="N" | REF="I" | REF="D"' \
-            | bcftools filter -e "ALT='.'" \
-            | bcftools norm -d all \
-            | bcftools norm -m+any \
-            | bcftools view -m2 -M2 -Oz -o {output.filtered_vcf} \
-                2>>{log}
+            | bcftools filter -i "$keep_expr" 2>>{log} \
+            | bcftools filter -e 'REF="N" | REF="I" | REF="D"' 2>>{log} \
+            | bcftools filter -e "ALT='.'" 2>>{log} \
+            | bcftools norm -d all 2>>{log} \
+            | bcftools norm -m+any 2>>{log} \
+            | bcftools view -m2 -M2 -Oz -o {output.filtered_vcf} 2>>{log}
 
         #Index the output file
         bcftools index {output.filtered_vcf} 2>>{log}
@@ -323,7 +334,12 @@ rule het:
     container:
         config["containers"]["het"]
     params:
-        script=workflow.source_path("../scripts/filter_het.R"),
+        # A path inside the checkout, the same at every invocation.
+        # workflow.source_path() named a copy in a runtime cache whose folder
+        # changes at every invocation, so Snakemake saw a changed parameter and
+        # planned this rule, and every rule after it, again over finished
+        # outputs
+        script=str(Path(workflow.basedir) / "scripts/filter_het.R"),
         het_pfx=lambda w, output: pfx(output.het, ".het"),
     # conda:
     #     "../envs/het.yaml"
@@ -368,36 +384,6 @@ rule het_filter:
 
         #Index the output file
         bcftools index {output.vcf} 2>>{log}
-        """
-
-
-rule calculate_missingness:
-    input:
-        filtered_vcf=out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz",
-        filtered_index=out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz.csi",
-    output:
-        tmp_vcf=temp(out_dir / "filter_preimpute_vcf/{ancestry}_het_filtered.vcf"),
-        miss=temp(out_dir / "filter_preimpute_vcf/{ancestry}_genotypes.imiss"),
-        individuals=temp(
-            out_dir / "genotype_donor_annotation/{ancestry}_individuals.tsv"
-        ),
-    log:
-        logs / "calculate_missingness/missingness_{ancestry}.log",
-    container:
-        config["containers"]["vcftools"]
-    params:
-        out_pfx=lambda w, output: pfx(output.miss, ".imiss"),
-    # conda:
-    #     "../envs/vcftools.yaml"
-    shell:
-        """
-        gunzip -c {input.filtered_vcf} \
-            | sed 's/^##fileformat=VCFv4.3/##fileformat=VCFv4.2/' \
-                >{output.tmp_vcf}
-
-        vcftools --gzvcf {output.tmp_vcf} --missing-indv --out {params.out_pfx} 2>{log}
-
-        bcftools query -l {input.filtered_vcf} >>{output.individuals} 2>>{log}
         """
 
 
@@ -523,11 +509,15 @@ rule combine_vcfs_all:
         logs / "combine_vcfs_all.log",
     container:
         config["containers"]["bcftools"]
+    params:
+        n_groups=lambda w, input: len(input.vcfs),
     # conda:
     #     "../envs/bcftools.yaml"
     shell:
         """
-        if [[ $(ls -l {input.vcfs} | wc -l) > 1 ]]; then
+        # bcftools merge stops when given one file. With one ancestry group,
+        # that group's file already holds every array and is copied unchanged
+        if [[ {params.n_groups} -gt 1 ]]; then
             bcftools merge -Oz {input.vcfs} >{output.combined} 2>{log}
         else
             cp {input.vcfs} {output.combined} 2>{log}
@@ -561,13 +551,16 @@ rule restore_vcf_header:
 # plink_qc stage). We must subset the XY chromosomes to only post-QC samples
 # so that reinsert_XY can merge them with the imputed autosomes without a
 # sample mismatch.
+# deps.input_vcf and its folder belong to the stage that wrote them, so this
+# rule writes nothing there. The index that region reading needs is written to
+# this workflow's folder, and the ##idx## suffix tells bcftools where it is.
 rule get_preimpute_XY:
     input:
         preimpute=config["deps"]["input_vcf"],
         map=config["refs"]["chr2int"],
         psam=post_qc_plink / "post_qc.psam",
     output:
-        input_idx=temp(config["deps"]["input_vcf"] + ".csi"),
+        input_idx=temp(out_dir / "preimpute_input.vcf.gz.csi"),
         pre_XY=temp(out_dir / "preimpute_XY.vcf.gz"),
         pre_XY_idx=temp(out_dir / "preimpute_XY.vcf.gz.csi"),
         samples=temp(out_dir / "post_qc_samples.txt"),
@@ -577,12 +570,12 @@ rule get_preimpute_XY:
         config["containers"]["bcftools_biocontainer"]
     shell:
         """
-        awk 'NR>1 {{print $2}}' {input.psam} >{output.samples}
-        bcftools index {input.preimpute}
-        bcftools view -r chrX,chrY -S {output.samples} {input.preimpute} \
-            | bcftools annotate --rename-chrs {input.map} \
-            | bcftools sort -Oz -o {output.pre_XY} \
-                2>{log}
+        awk 'NR>1 {{print $2}}' {input.psam} >{output.samples} 2>{log}
+        bcftools index -o {output.input_idx} {input.preimpute} 2>>{log}
+        bcftools view -r chrX,chrY -S {output.samples} \
+            {input.preimpute}##idx##{output.input_idx} 2>>{log} \
+            | bcftools annotate --rename-chrs {input.map} 2>>{log} \
+            | bcftools sort -Oz -o {output.pre_XY} 2>>{log}
         bcftools index {output.pre_XY} 2>>{log}
         """
 
@@ -609,9 +602,9 @@ rule reinsert_XY:
         # of truth for the surviving sample set. Derive the order from them and
         # subset the XY records to match -- bcftools concat requires identical
         # sample sets in identical order across the two inputs.
-        bcftools query -l {input.auto} >{output.order} 2>>{log}
+        bcftools query -l {input.auto} >{output.order} 2>{log}
         bcftools view -S {output.order} --force-samples -o {output.reordered_xy} {input.xy} 2>>{log}
-        bcftools concat {input.auto} {output.reordered_xy} -Oz -o {output.vcf} 2>{log}
+        bcftools concat {input.auto} {output.reordered_xy} -Oz -o {output.vcf} 2>>{log}
         bcftools index {output.vcf} 2>>{log}
         """
 
@@ -675,8 +668,8 @@ rule rename_chromosomes:
         map=config["refs"]["int2chr"],
         fai=config["refs"]["hg38_chr_fai"],
     output:
-        tmp_vcf=temp(out_dir / "temp.vcf"),
         vcf=out_dir / "imputed_filtered.hg38.vcf.gz",
+        index=out_dir / "imputed_filtered.hg38.vcf.gz.csi",
     log:
         logs / "rename_chromosomes.log",
     container:
@@ -687,13 +680,16 @@ rule rename_chromosomes:
     # byte-identical: Minimac's ##filedate, bcftools' "; Date=..." stamps, and the
     # ##bcftools_*Command provenance lines (which embed per-run temp paths). See
     # docs/UPSTREAM_DIFFERENCES.md.
+    # The file is written in one stream: reheader reads the renamed records from
+    # the pipe, so no uncompressed copy of the whole file is written to the
+    # output folder. Every command writes its messages to the log.
     shell:
         """
+        exec 2>{log}
         bcftools annotate --rename-chrs {input.map} {input.vcf} \
             | bcftools view \
             | grep -v "##contig=<ID=" \
-                >{output.tmp_vcf}
-        bcftools reheader --fai {input.fai} {output.tmp_vcf} \
+            | bcftools reheader --fai {input.fai} \
             | bcftools sort \
             | sed -e 's/; Date=.*//g' -e '/^##filedate/d' -e '/^##bcftools_/d' \
             | bgzip -c \
