@@ -69,10 +69,19 @@ rule het_filter:
         """
 
 
+# With outliers kept (the default) het_filter would only copy the common-site
+# file, so phasing reads that file and does not wait for het and the copy.
+phasing_input = (
+    rules.het_filter.output
+    if bool(config["params"].get("het_remove_outliers", False))
+    else rules.select_common_sites.output
+)
+
+
 rule split_by_chr:
     input:
-        filtered_vcf=out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz",
-        filtered_index=out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz.csi",
+        filtered_vcf=phasing_input.vcf,
+        filtered_index=phasing_input.index,
     output:
         vcf=temp(out_dir / "split_by_chr/{ancestry}_chr_{chr}.vcf.gz"),
         index=temp(out_dir / "split_by_chr/{ancestry}_chr_{chr}.vcf.gz.csi"),
