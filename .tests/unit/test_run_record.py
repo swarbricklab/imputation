@@ -150,3 +150,40 @@ def test_run_id_ignores_host_time_and_unread_keys(tmp_path, monkeypatch):
     assert second["run_id"] == first["run_id"]
     assert second["ignored_keys"] == ["pre_maf"] and second["host_versions"]["python"] == "3.12.1"
     assert run_id(dict(used, exclude_unobserved_allele=False), [], "3.11.0")["run_id"] != first["run_id"]
+
+
+def test_headerless_tables_count_every_line(tmp_path, monkeypatch):
+    import run_record
+
+    monkeypatch.setattr(run_record, "module_revision", lambda root: {})
+    qc = tmp_path / "qc"
+    qc.mkdir()
+    members = qc / "phasing_population_members.tsv"
+    members.write_text("s001\tALL\ns002\tALL\n")
+    header = qc / "chr1.haplotype_stats.hdr"
+    header.write_text("##INFO=<ID=AC_REF>\n")
+    table = qc / "phasing_populations.tsv"
+    table.write_text("population\tn_arrays\nALL\t2\n")
+    source = tmp_path / "identity.json"
+    source.write_text("{}")
+    job = SimpleNamespace(params=SimpleNamespace(), scriptdir=str(tmp_path), input=Files(identity=source, tables=[members, header, table]),
+                          output=[qc / "run.json"])
+    finish(job)
+    tables = json.loads((qc / "run.json").read_text())["tables"]
+    assert [tables[n]["n_rows"] for n in (members.name, header.name, table.name)] == [2, 1, 1]
+
+
+def test_qc_record_enters_identity_by_what_phasing_reads(tmp_path):
+    from run_record import qc_kinship
+
+    record = tmp_path / "run.json"
+    facts = {"parameters": {"king_cutoff": 0.0884, "king_table_cutoff": 0.0442, "ld_prune": "50 5 0.5"},
+             "tables": {"plink2/relatedness_check.kin0": {"file_sha256": "abc"}}}
+    record.write_text(json.dumps(dict(facts, git_commit="one", host_versions={"python": "3.11.0"})))
+    first = qc_kinship(record)
+    assert first == {"kinship_table_sha256": "abc", "king_cutoff": 0.0884, "king_table_cutoff": 0.0442}
+    record.write_text(json.dumps(dict(facts, git_commit="two", host_versions={"python": "3.12.1"})))
+    assert qc_kinship(record) == first
+    facts["parameters"]["king_cutoff"] = 0.177
+    record.write_text(json.dumps(facts))
+    assert qc_kinship(record) != first

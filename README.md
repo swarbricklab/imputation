@@ -51,6 +51,9 @@ assign cells to donors in multiplexed 10x Chromium pools.
   double-checked and ancestry assigned from the 1000 Genomes reference, plus:
   - `unrelated_sample_ids.txt` — the largest set of post-QC samples in which no
     pair is related (KING `--king-cutoff`); used downstream for variant statistics.
+    It holds one array per donor, chosen by plink2 without regard to tissue or
+    call rate. To count site statistics over germline arrays, list them in
+    `deps.reference_arrays`.
   - `derived_sample_metadata.csv` — per-sample sex, inferred ancestry, kinship
     group and genotyping call rate.
 - **Imputation**: imputed, filtered SNP profiles ready for Demuxafy.
@@ -251,13 +254,13 @@ Each workflow reads one YAML config, checked against
 `workflow/schemas/config_qc.schema.yaml` or
 `workflow/schemas/config_imputation.schema.yaml` when the workflow starts.
 `config/template_qc.yaml` and `config/template_imputation.yaml` describe every
-key. The imputation workflow sets a default for three optional keys, so a
-config without them runs as before:
+key. The imputation workflow sets a default for these optional keys, among
+others, so a config without them runs as before:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `params.min_stats_samples` | `50` | Unrelated samples an ancestry batch needs before the HWE and MAF filters apply to it ([Related samples](#related-samples)) |
-| `params.het_remove_outliers` | `false` | Remove heterozygosity-rate outliers within an ancestry batch |
+| `params.min_stats_samples` | `50` | Unrelated reference arrays an ancestry group needs, in all and with a call at the site, before a site is tested for HWE in that group; a smaller group is not tested ([Related samples](#related-samples)). With `phasing_batch: ancestry`, unrelated samples an ancestry batch needs before the HWE and MAF filters apply to it |
+| `params.het_remove_outliers` | `false` | Remove heterozygosity-rate outliers within an ancestry group |
 | `params.chromosomes` | 1 to 22 | Autosomes to split by chromosome, phase and impute, as integers without repeats |
 
 A shorter `chromosomes` list makes a smaller run, for a test or a first look.

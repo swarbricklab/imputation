@@ -33,7 +33,23 @@ else:
         chromosomes=chromosomes,
         min_stats_samples=int(given_params.get("min_stats_samples", 50)),
         het_remove_outliers=bool(given_params.get("het_remove_outliers", False)),
+        phasing_batch=given_params.get("phasing_batch", "joint"),
+        missingness_population=given_params.get("missingness_population", "ALL"),
+        exclude_unobserved_allele=bool(
+            given_params.get("exclude_unobserved_allele", True)
+        ),
+        min_r2_arrays=max(2, int(given_params.get("min_r2_arrays", 2))),
     )
+    # minimac_imputation adds HDS for the joint batch.
+    run_params["impute_format"] = ",".join(
+        dict.fromkeys(
+            run_params["impute_format"].split(",")
+            + (["HDS"] if run_params["phasing_batch"] == "joint" else [])
+        )
+    )
+    if config["deps"].get("reference_arrays"):
+        run_params["kinship_cutoff"] = given_params.get("kinship_cutoff")
+        run_params["kinship_table_floor"] = given_params.get("kinship_table_floor")
 ignored_keys = sorted(set(given_params) - set(run_params))
 config["params"].update(
     {key: value for key, value in run_params.items() if value is not None}
@@ -64,6 +80,20 @@ else:
         record_inputs["post_qc_" + suffix] = (
             post_qc_plink / ("post_qc." + suffix),
             kind,
+        )
+    if config["deps"].get("reference_arrays"):
+        if "kinship_table_floor" not in config["params"]:
+            # Only the values phasing_populations reads from QC's record.
+            record_inputs["kinship_qc_record"] = (
+                post_qc_plink / "qc/run.json",
+                "qc_kinship",
+            )
+        record_inputs["reference_arrays"] = (config["deps"]["reference_arrays"], "rows")
+        record_inputs["kinship_pairs"] = (
+            config["deps"].get(
+                "kinship_pairs", post_qc_plink / "qc/plink2/relatedness_check.kin0"
+            ),
+            "table",
         )
     record_inputs["unrelated_sample_ids"] = (
         post_qc_plink / "unrelated_sample_ids.txt",
@@ -155,7 +185,11 @@ run_header = (
 
 rule input_run_identity:
     input:
-        files=[value[0] for value in record_inputs.values()],
+        # QC's record holds its module commit, so its time is not a reason to rerun.
+        files=[
+            ancient(path) if kind == "qc_kinship" else path
+            for path, kind in record_inputs.values()
+        ],
         versions=version_files,
         local_images=list(local_images.values()),
     output:

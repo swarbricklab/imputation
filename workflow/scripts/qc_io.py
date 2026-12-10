@@ -11,6 +11,8 @@ the unit tests.
 - vcf_records() reads a VCF, plain or compressed with gzip or bgzip.
 """
 
+from contextlib import contextmanager
+import io
 import gzip
 import os
 import shutil
@@ -98,3 +100,12 @@ def vcf_records(path, n_fields=5):
     if samples is None:
         raise ValueError(f"{path}: no #CHROM header line")
     return samples, records
+
+
+@contextmanager
+def deterministic_text_gzip(path):
+    """Write UTF-8 TSV text with reproducible gzip metadata."""
+    with open(path, "wb") as raw:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=3, mtime=0) as compressed:
+            with io.TextIOWrapper(compressed, encoding="utf-8", newline="") as stream:
+                yield stream

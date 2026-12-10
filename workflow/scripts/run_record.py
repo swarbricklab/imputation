@@ -8,6 +8,10 @@ import subprocess
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+# Tables written without a header line: every line is a row.
+HEADERLESS_SUFFIXES = {".unmap", ".inds", ".hdr"}
+HEADERLESS_NAMES = {"phasing_population_members.tsv"}
+
 
 def identity(value):
     data = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -37,6 +41,14 @@ def file_facts(path, kind):
     return facts
 
 
+def qc_kinship(path):
+    """What the reference selection reads from QC's record: the KING table's digest and the two cut-offs."""
+    record = json.loads(Path(path).read_text())
+    return {"kinship_table_sha256": record["tables"]["plink2/relatedness_check.kin0"]["file_sha256"],
+            "king_cutoff": record["parameters"]["king_cutoff"],
+            "king_table_cutoff": record["parameters"]["king_table_cutoff"]}
+
+
 def host_versions():
     """Versions of the Python packages that run the workflow; not part of run_id."""
     versions = {"python": platform.python_version()}
@@ -49,7 +61,7 @@ def host_versions():
 
 
 def collect_identity(job):
-    inputs = {role: file_facts(path, kind) for role, kind, path in
+    inputs = {role: qc_kinship(path) if kind == "qc_kinship" else file_facts(path, kind) for role, kind, path in
               zip(job.params.labels, job.params.kinds, job.input.files)}
     tools = {}
     for role, probe in zip(job.params.containers, job.input.versions):
@@ -107,7 +119,7 @@ def finish(job):
             record["tables"][str(p.relative_to(qc_dir))] = file_facts(p, "table")
     for p in map(Path, job.input.tables):
         name = str(p.relative_to(qc_dir)) if p.is_relative_to(qc_dir) else p.name
-        kind = "rows" if p.suffix in {".unmap", ".inds"} else "table"
+        kind = "rows" if p.suffix in HEADERLESS_SUFFIXES or p.name in HEADERLESS_NAMES else "table"
         record["tables"][name] = file_facts(p, "csv" if p.suffix == ".csv" else kind)
     if "boundary" in job.input.keys():
         kinds = {".psam": "table", ".pvar": "vcf", ".pgen": "binary", ".txt": "rows"}

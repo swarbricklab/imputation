@@ -5,15 +5,17 @@ rule subset_psam_by_ancestry:
         keep=temp(out_dir / "subset_ancestry/{ancestry}_individuals.psam"),
     log:
         logs / "subset_psam_by_ancestry/subset_{ancestry}.log",
+    params:
+        joint=int(joint_batch),
     shell:
         """
         # Keep the rows whose Provided_Ancestry column, found by its header
         # name, equals the group. A match anywhere in the row would also keep
         # an array of another group whose id contains the group's code. Like
         # the grep this replaces, it fails when no row matches
-        awk -F'\t' -v group={wildcards.ancestry:q} '
+        awk -F'\t' -v joint={params.joint} -v group={wildcards.ancestry:q} '
             NR == 1 {{for (i = 1; i <= NF; i++) if ($i == "Provided_Ancestry") col = i; next}}
-            col && $col == group {{print; n++}}
+            col && (joint || $col == group) {{print; n++}}
             END {{exit (n == 0)}}
         ' {input.psam} >{output.keep} 2>{log}
         """
@@ -322,7 +324,13 @@ rule filter_preimpute_vcf:
 
 rule het:
     input:
-        vcf=out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz",
+        vcf=(
+            rules.select_common_sites.output.vcf
+            if joint_batch
+            else out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz"
+        ),
+        psam=post_qc_plink / "post_qc.psam",
+        group_script=Path(workflow.basedir) / "scripts/het_by_group.sh",
     output:
         tmp_vcf=temp(out_dir / "het/{ancestry}_filtered_temp.vcf"),
         inds=temp(out_dir / "het/{ancestry}_het_failed.inds"),
@@ -340,6 +348,7 @@ rule het:
         # planned this rule, and every rule after it, again over finished
         # outputs
         script=str(Path(workflow.basedir) / "scripts/filter_het.R"),
+        joint=int(joint_batch),
         het_pfx=lambda w, output: pfx(output.het, ".het"),
     # conda:
     #     "../envs/het.yaml"
@@ -348,15 +357,24 @@ rule het:
         gunzip -c {input.vcf} \
             | sed 's/^##fileformat=VCFv4.3/##fileformat=VCFv4.2/' \
                 >{output.tmp_vcf} 2>{log}
-        vcftools --vcf {output.tmp_vcf} --het --out {params.het_pfx} 2>>{log}
-        Rscript {params.script} {output.het} {output.inds} {output.passed} {output.passed_list} 2>>{log}
+        if [[ {params.joint} == 1 ]]; then
+            bash {input.group_script:q} {output.tmp_vcf:q} {input.psam:q} {params.script:q} \
+                {output.het:q} {output.inds:q} {output.passed:q} {output.passed_list:q} 2>>{log:q}
+        else
+            vcftools --vcf {output.tmp_vcf:q} --het --out {params.het_pfx:q} 2>>{log:q}
+            Rscript {params.script:q} {output.het:q} {output.inds:q} {output.passed:q} {output.passed_list:q} 2>>{log:q}
+        fi
         """
 
 
 rule het_filter:
     input:
         passed_list=out_dir / "het/{ancestry}_het_passed.txt",
-        vcf=out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz",
+        vcf=(
+            rules.select_common_sites.output.vcf
+            if joint_batch
+            else out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz"
+        ),
     output:
         vcf=temp(out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz"),
         index=temp(out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz.csi"),
@@ -414,7 +432,7 @@ rule eagle_prephasing:
         vcf=rules.split_by_chr.output.vcf,
         index=rules.split_by_chr.output.index,
         map_file=config["refs"]["genetic_map"],
-        phasing_file=config["refs"]["phasing"] + "chr{chr}.bcf",
+        phasing_file=Path(config["refs"]["phasing"]) / "chr{chr}.bcf",
     output:
         vcf=temp(out_dir / "eagle_prephasing/{ancestry}_chr{chr}_phased.vcf.gz"),
     log:
@@ -452,7 +470,12 @@ rule minimac_imputation:
         # On PATH inside the image (Minimac4 1.0.2 is not on bioconda; container-only).
         minimac4="minimac4",
         chunk_length=config["params"]["chunk_length"],
-        impute_format=config["params"]["impute_format"],
+        impute_format=",".join(
+            dict.fromkeys(
+                config["params"]["impute_format"].split(",")
+                + (["HDS"] if joint_batch else [])
+            )
+        ),
         out_pfx=lambda w, output: pfx(output.vcf, ".dose.vcf.gz"),
     shell:
         """
@@ -470,7 +493,11 @@ rule minimac_imputation:
 rule combine_vcfs_ancestry:
     input:
         vcfs=lambda wildcards: expand(
-            out_dir / "minimac_imputed/{ancestry}_chr{chr}.dose.vcf.gz",
+            (
+                out_dir / "minimac_annotated/cohort_chr{chr}.vcf.gz"
+                if joint_batch
+                else out_dir / "minimac_imputed/{ancestry}_chr{chr}.dose.vcf.gz"
+            ),
             ancestry=wildcards.ancestry,
             chr=chromosomes,
         ),
