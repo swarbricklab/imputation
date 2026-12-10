@@ -6,6 +6,8 @@ names. Each record below is one class the wide file and the view must
 handle (comments give the class).
 """
 
+import gzip
+import os
 import re
 import shutil
 import subprocess
@@ -96,25 +98,25 @@ def run(*args):
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
-def build_wide(d, measured, model_text=MODEL):
+def build_wide(d, measured, model_text=MODEL, names=NAMES, threads=2, env=None):
     model, raw = d / "model.vcf.gz", d / "raw.vcf.gz"
     run("bcftools", "view", "-Oz", "-o", str(model), str(write(d / "m.vcf", model_text)))
     run("bcftools", "index", str(model))
     run("bcftools", "view", "-Oz", "-o", str(raw), str(write(d / "r.vcf", measured)))
     run("bcftools", "index", "-t", str(raw))
     write(d / "expected.tsv", "sample_id a b modeled\nA x x true\nB x x true\nC x x false\n")
-    write(d / "chr2int", "\n".join(f"chr{n} {n}" for n in NAMES))
-    write(d / "int2chr", "\n".join(f"{n} chr{n}" for n in NAMES))
+    write(d / "chr2int", "\n".join(f"chr{n} {n}" for n in names))
+    write(d / "int2chr", "\n".join(f"{n} chr{n}" for n in names))
     write(d / "exons.bed", EXONS)
     run("bgzip", "-f", str(d / "exons.bed"))
     run("tabix", "-p", "bed", str(d / "exons.bed.gz"))
     (d / "exon.hdr").write_text('##INFO=<ID=EXON,Number=1,Type=Integer,Description="Exon">\n')
     (d / "provenance.hdr").write_text("##imputation_run_id=test\n")
     out = d / "wide.vcf.gz"
-    inputs = [model, raw, f"{raw}.tbi", d / "expected.tsv", "chr1,chrX,chrY,chrM"]
+    inputs = [model, raw, f"{raw}.tbi", d / "expected.tsv", ",".join([f"chr{n}" for n in names] + ["chrM"])]
     inputs += [d / n for n in ("chr2int", "int2chr", "exons.bed.gz", "exon.hdr", "provenance.hdr")]
-    outputs = [out, d / "wide.vcf.gz.csi", d / "identity.tsv", 2]
-    run("bash", str(SCRIPTS / "wide_parent.sh"), *map(str, inputs + outputs))
+    outputs = [out, d / "wide.vcf.gz.csi", d / "identity.tsv", threads]
+    subprocess.run(["bash", str(SCRIPTS / "wide_parent.sh"), *map(str, inputs + outputs)], check=True, capture_output=True, env=env)
     return out
 
 
@@ -320,3 +322,54 @@ def test_model_records_around_measured_positions(wide, wide_sliced):
     # Every other record is as in the file without them.
     added = {("chr1", p, a) for p, a in [(11, "A"), (12, "A"), (12, "T"), (12, "G"), (12, "C"), (13, "A")]}
     assert {k: r for k, r in recs.items() if k not in added} == records(wide)
+
+
+# Three modeled chromosomes, one of them with no probe, and a chromosome only the
+# measured file holds.
+TWO_MODEL = MODEL.replace("##contig=<ID=X,", "##contig=<ID=2,length=200>\n##contig=<ID=4,length=200>\n##contig=<ID=X,") + (
+    "2 5 two_typed A T . PASS TYPED;MAF=0.2;R2=0.9 GT 1|1 0|1\n2 9 two_imputed C G . PASS IMPUTED;MAF=0.3;R2=0.95 GT 0|0 0|1\n"
+    "4 7 four_imputed G A . PASS IMPUTED;MAF=0.3;R2=0.95 GT 0|1 0|0\n"
+)
+TWO_MEASURED = MEASURED.replace("##contig=<ID=chrX,", "##contig=<ID=chr2,length=200>\n##contig=<ID=chr3,length=200>\n##contig=<ID=chrX,").replace(
+    "chrX 9 p_x_only", "chr2 5 p2_typed A T . PASS . GT 0/1 1/1\nchr3 4 p3_only G A . PASS . GT 0/1 0/0\nchrX 9 p_x_only"
+)
+
+
+def test_pieces_per_contig_are_joined_in_the_order_of_one_pipe(wide, tmp_path):
+    out = build_wide(tmp_path, TWO_MEASURED, TWO_MODEL, NAMES + ["2", "3", "4"], threads=8)
+    chroms = [line.split("\t")[0] for line in run("bcftools", "view", "-H", str(out)).splitlines()]
+    # concat -a reads the model's contigs (its header lists 1, 2, 4, X), then the
+    # measured file's others (3, Y, M) in its header's order.
+    assert list(dict.fromkeys(chroms)) == ["chr1", "chr2", "chr4", "chrX", "chr3", "chrY", "chrM"]
+    assert run("bcftools", "view", "-h", str(out)).count("#CHROM") == 1
+    recs = records(out)
+    assert (recs[("chr2", 5, "T")]["typed"], recs[("chr2", 5, "T")]["probe"]) == ("1", "p2_typed")
+    assert (recs[("chr3", 4, "A")]["only"], recs[("chr3", 4, "A")]["probe"]) == ("1", "p3_only")
+    assert (recs[("chr4", 7, "A")]["imputed"], recs[("chr4", 7, "A")]["measured"]) == ("1", "0")
+    assert {k: r for k, r in recs.items() if k[0] not in ("chr2", "chr3", "chr4")} == records(wide)
+    assert run("bcftools", "index", "-n", str(out)).strip() == str(len(chroms))
+
+
+def test_a_failed_piece_fails_the_script(tmp_path):
+    # A bcftools that fails the pipe of contig 2 only.
+    shim = tmp_path / "bin"
+    shim.mkdir()
+    (shim / "bcftools").write_text(f'#!/bin/bash\n[[ " $* " == *" -r 2 "* ]] && exit 3\nexec {shutil.which("bcftools")} "$@"\n')
+    (shim / "bcftools").chmod(0o755)
+    env = {**os.environ, "PATH": f"{shim}:{os.environ['PATH']}"}
+    with pytest.raises(subprocess.CalledProcessError):
+        build_wide(tmp_path, TWO_MEASURED, TWO_MODEL, NAMES + ["2", "3", "4"], threads=8, env=env)
+    assert not list(tmp_path.glob(".imputation-wide.*"))
+
+
+def test_the_files_blocks_do_not_follow_the_temporary_folders_path(tmp_path):
+    # Enough records to fill BGZF blocks. Header lines the reheader drops name the
+    # temporary folder, whose path differs in length between the two runs.
+    big = MODEL.replace("ID=1,length=200", "ID=1,length=9000") + "".join(
+        f"1 {pos} r{pos} A G . PASS IMPUTED;MAF=0.3;R2=0.95 GT 0|1 1|0\n" for pos in range(40, 8040, 4)
+    )
+    files = []
+    for name in ("a", "a_folder_with_a_longer_name"):
+        (tmp_path / name).mkdir()
+        files.append(build_wide(tmp_path / name, MEASURED, big, threads=4).read_bytes())
+    assert len(gzip.decompress(files[0])) > 65280 and files[0] == files[1]
