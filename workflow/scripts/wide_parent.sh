@@ -82,7 +82,7 @@ bcftools index "$tmp/overlap.bcf"
 # placed before the original model. All other modeled alleles pass through.
 bcftools concat --no-version -a -d exact "$tmp/overlap.bcf" "$model" "$tmp/measured.bcf" -Ou |
     bcftools annotate --no-version -a "$exons" -h "$exon_header" -c CHROM,FROM,TO,INFO/EXON -Ou |
-    bcftools annotate --no-version -x FORMAT/HDS --rename-chrs "$int2chr" \
+    bcftools annotate --no-version --rename-chrs "$int2chr" \
         --threads "$compression_workers" -Oz -o "$tmp/parent.vcf.gz"
 
 # Reheader copies compressed VCF blocks. Only header lines enter awk.

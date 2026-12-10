@@ -131,5 +131,6 @@ rule annotate_haplotype_stats:
         # skipped ("-") when the VCF is annotated.
         columns=$(tabix -H "$tmp/stats.tsv.gz" | awk -F '\\t' -v hdr={input.header:q} 'BEGIN{{while ((getline line < hdr) > 0) if (split(line, f, /[=,]/) > 2 && f[1] == "##INFO") keep[f[3]]=1}} {{s="CHROM,POS,REF,ALT"; for (i=5; i<=NF; i++) s=s "," (($i in keep) ? "INFO/" $i : "-"); print s}}')
         # annotate reads the Minimac file in one pass: only the table needs an index.
-        bcftools annotate --threads $(({resources.threads} - 1)) -a "$tmp/stats.tsv.gz" -h {input.header:q} -c "$columns" {input.vcf:q} -Oz -o {output.vcf:q}
+        # HDS has been read by haplotype_stats, and no later step reads it.
+        bcftools annotate --threads $(({resources.threads} - 1)) -x FORMAT/HDS -a "$tmp/stats.tsv.gz" -h {input.header:q} -c "$columns" {input.vcf:q} -Oz -o {output.vcf:q}
         """
