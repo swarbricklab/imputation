@@ -272,7 +272,7 @@ rule prune_1000g:
 
         plink2 --threads {threads} \
             --pfile {params.in_pfx_1000g} \
-            --extract {output.prune_out_1000g} \
+            --extract {output.prune_in_1000t} \
             --make-pgen \
             --out {params.out_pfx_1000g}
         rm {params.out_pfx_1000g}.log
