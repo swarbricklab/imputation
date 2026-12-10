@@ -66,9 +66,36 @@ set-resources:
     threads: 5
     mem: "8GB"
     runtime: 80
+  # Each group (group: in the rules) runs as one cluster job. It asks the
+  # runtimes of members that run in turn added up, and the largest threads and
+  # mem that members running at the same time ask together. Snakemake 7.32
+  # stops if two members of a group name a different mem.
+  prepare_measured_chromosome:
+    mem: "4GB"
+    runtime: 10
+  measured_chromosome:
+    mem: "4GB"
+    runtime: 10
+  combine_measured:
+    mem: "4GB"
+    runtime: 10
+  tag_common_sites:
+    mem: "4GB"
+    runtime: 10
+  score_common_sites:
+    mem: "4GB"
+    runtime: 10
+  select_common_sites:
+    mem: "4GB"
+    runtime: 10
+  haplotype_stats:
+    mem: "16GB"
+    runtime: 120
   # The BGZF annotation table and its index share job-local scratch.
   annotate_haplotype_stats:
     threads: 4
+    mem: "16GB"
+    runtime: 60
     disk_mb: 1024
   combine_vcfs_ancestry:
     threads: 8
