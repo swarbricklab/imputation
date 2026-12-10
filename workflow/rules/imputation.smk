@@ -160,9 +160,6 @@ rule combine_vcfs_ancestry:
         combined=temp(
             out_dir / "vcf_merged_by_ancestries/{ancestry}_imputed_hg38.vcf.gz"
         ),
-        ind=temp(
-            out_dir / "vcf_merged_by_ancestries/{ancestry}_imputed_hg38.vcf.gz.csi"
-        ),
     log:
         logs / "combine_vcfs_{ancestry}.log",
     container:
@@ -176,7 +173,6 @@ rule combine_vcfs_ancestry:
         # Compression workers are additional to the calling thread.
         workers=$(({resources.threads} > 0 ? {resources.threads} - 1 : 0))
         bcftools concat --threads "$workers" -Oz {input.vcfs} >{output.combined} 2>{log}
-        bcftools index {output.combined} >>{log} 2>&1
         """
 
 
@@ -196,5 +192,5 @@ rule restore_vcf_header:
         awk -F'\t' '{{print $2 "\t" $1}}' {input.id_map} \
             | bcftools reheader -s - {input.vcf} -o {output.reheadered} \
                 2>{log}
-        bcftools index {output.reheadered} 2>>{log}
+        bcftools index --threads $(({resources.threads} - 1)) {output.reheadered} 2>>{log}
         """
