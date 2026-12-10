@@ -1,334 +1,6 @@
-rule subset_psam_by_ancestry:
-    input:
-        psam=post_qc_plink / "post_qc.psam",
-    output:
-        keep=temp(out_dir / "subset_ancestry/{ancestry}_individuals.psam"),
-    log:
-        logs / "subset_psam_by_ancestry/subset_{ancestry}.log",
-    params:
-        joint=int(joint_batch),
-    shell:
-        """
-        # Keep the rows whose Provided_Ancestry column, found by its header
-        # name, equals the group. A match anywhere in the row would also keep
-        # an array of another group whose id contains the group's code. Like
-        # the grep this replaces, it fails when no row matches
-        awk -F'\t' -v joint={params.joint} -v group={wildcards.ancestry:q} '
-            NR == 1 {{for (i = 1; i <= NF; i++) if ($i == "Provided_Ancestry") col = i; next}}
-            col && (joint || $col == group) {{print; n++}}
-            END {{exit (n == 0)}}
-        ' {input.psam} >{output.keep} 2>{log}
-        """
-
-
-rule subset_plink_by_ancestry:
-    input:
-        keep=out_dir / "subset_ancestry/{ancestry}_individuals.psam",
-        pgen=post_qc_plink / "post_qc.pgen",
-        psam=post_qc_plink / "post_qc.psam",
-        pvar=post_qc_plink / "post_qc.pvar",
-    output:
-        pgen=temp(out_dir / "subset_ancestry/{ancestry}_subset.pgen"),
-        psam=temp(out_dir / "subset_ancestry/{ancestry}_subset.psam"),
-        pvar=temp(out_dir / "subset_ancestry/{ancestry}_subset.pvar"),
-    log:
-        logs / "subset_plink_by_ancestry/subset_{ancestry}.log",
-    container:
-        config["containers"]["crossmap"]
-    params:
-        in_pfx=lambda w, input: pfx(input.pgen, ".pgen"),
-        out_pfx=lambda w, output: pfx(output.pgen, ".pgen"),
-    # conda:
-    #     "../envs/crossmap.yaml"
-    shell:
-        """
-        plink2 --threads {threads} \
-            --pfile {params.in_pfx} \
-            --keep {input.keep} \
-            --max-alleles 2 \
-            --make-pgen 'psam-cols=fid,parents,sex,phenos' \
-            --out {params.out_pfx}
-        mv {params.out_pfx}.log {log}
-        """
-
-
-# Converts BIM to BED and converts the BED file via CrossMap.
-# Finds excluded SNPs and removes them from the original plink file.
-# Then replaces the BIM with CrossMap's output.
-rule crossmap:
-    input:
-        pgen=out_dir / "subset_ancestry/{ancestry}_subset.pgen",
-        psam=out_dir / "subset_ancestry/{ancestry}_subset.psam",
-        pvar=out_dir / "subset_ancestry/{ancestry}_subset.pvar",
-    output:
-        bed=temp(out_dir / "crossmapped/{ancestry}_crossmapped_plink.bed"),
-        bim=temp(out_dir / "crossmapped/{ancestry}_crossmapped_plink.bim"),
-        fam=temp(out_dir / "crossmapped/{ancestry}_crossmapped_plink.fam"),
-        inbed=temp(out_dir / "crossmapped/{ancestry}_crossmap_input.bed"),
-        outbed=temp(out_dir / "crossmapped/{ancestry}_crossmap_output.bed"),
-        excluded_ids=temp(out_dir / "crossmapped/{ancestry}_excluded_ids.txt"),
-        unmap=temp(out_dir / "crossmapped/{ancestry}_crossmap_output.bed.unmap"),
-    # conda:
-    #     "../envs/crossmap.yaml"
-    log:
-        logs / "crossmap/crossmap_{ancestry}.log",
-    container:
-        config["containers"]["crossmap"]
-    params:
-        chain_file=config["refs"]["chain"],
-        in_pfx=lambda w, input: pfx(input.pgen, ".pgen"),
-        out_pfx=lambda w, output: pfx(output.bed, ".bed"),
-    shell:
-        """
-        awk 'BEGIN{{FS=OFS="\t"}}{{print $1,$2,$2+1,$3,$4,$5}}' {input.pvar} >{output.inbed}
-        CrossMap.py bed {params.chain_file} {output.inbed} {output.outbed}
-        awk '{{print $4}}' {output.outbed}.unmap >{output.excluded_ids}
-
-        plink2 --pfile {params.in_pfx} \
-            --exclude {output.excluded_ids} \
-            --make-bed \
-            --output-chr MT \
-            --out {params.out_pfx}
-        mv {params.out_pfx}.log {log}
-
-        awk -F'\t' 'BEGIN {{OFS=FS}} {{print $1,$4,0,$2,$6,$5}}' {output.outbed} >{output.bim}
-        """
-
-
-rule sort_bed:
-    input:
-        bed=out_dir / "crossmapped/{ancestry}_crossmapped_plink.bed",
-        bim=out_dir / "crossmapped/{ancestry}_crossmapped_plink.bim",
-        fam=out_dir / "crossmapped/{ancestry}_crossmapped_plink.fam",
-    output:
-        bed=temp(out_dir / "crossmapped_sorted/{ancestry}_crossmapped_sorted.bed"),
-        bim=temp(out_dir / "crossmapped_sorted/{ancestry}_crossmapped_sorted.bim"),
-        fam=temp(out_dir / "crossmapped_sorted/{ancestry}_crossmapped_sorted.fam"),
-    log:
-        logs / "sort_bed/sort_bed_{ancestry}.log",
-    container:
-        config["containers"]["plink"]
-    params:
-        in_pfx=lambda w, input: pfx(input.bed, ".bed"),
-        out_pfx=lambda w, output: pfx(output.bed, ".bed"),
-    # conda:
-    #     "../envs/plink.yaml"
-    shell:
-        """
-        plink2 --bfile {params.in_pfx} \
-            --make-bed \
-            --max-alleles 2 \
-            --output-chr MT \
-            --out {params.out_pfx}
-        mv {params.out_pfx}.log {log}
-        """
-
-
-rule harmonize_hg38:
-    input:
-        bed=out_dir / "crossmapped_sorted/{ancestry}_crossmapped_sorted.bed",
-        bim=out_dir / "crossmapped_sorted/{ancestry}_crossmapped_sorted.bim",
-        fam=out_dir / "crossmapped_sorted/{ancestry}_crossmapped_sorted.fam",
-        vcf=config["refs"]["vcf"],
-        index=config["refs"]["vcf"] + ".tbi",
-    output:
-        bed=temp(out_dir / "harmonize_hg38/{ancestry}.bed"),
-        bim=temp(out_dir / "harmonize_hg38/{ancestry}.bim"),
-        fam=temp(out_dir / "harmonize_hg38/{ancestry}.fam"),
-        updates=temp(out_dir / "harmonize_hg38/{ancestry}_idUpdates.txt"),
-    log:
-        harmonizer=logs / "harmonize_hg38/harmonize_hg38_{ancestry}.log",
-        snp_log=logs / "harmonize_hg38/snpLog_{ancestry}.log",
-    container:
-        config["containers"]["genotypeharmonizer"]
-    params:
-        # In-image path (GenotypeHarmonizer is not on bioconda; container-only).
-        jar="/opt/GenotypeHarmonizer-1.4.23/GenotypeHarmonizer.jar",
-        in_pfx=lambda w, input: pfx(input.bed, ".bed"),
-        out_pfx=lambda w, output: pfx(output.bed, ".bed"),
-    shell:
-        """
-        java -Xmx{resources.java_mem}g -jar {params.jar} --input {params.in_pfx} \
-            --inputType PLINK_BED \
-            --ref {input.vcf} \
-            --refType VCF \
-            --update-id \
-            --output {params.out_pfx}
-        mv $(dirname {output.bed})/{wildcards.ancestry}.log {log.harmonizer}
-        mv $(dirname {output.bed})/{wildcards.ancestry}_snpLog.log {log.snp_log}
-        """
-
-
-rule plink_to_vcf:
-    input:
-        bed=out_dir / "harmonize_hg38/{ancestry}.bed",
-        bim=out_dir / "harmonize_hg38/{ancestry}.bim",
-        fam=out_dir / "harmonize_hg38/{ancestry}.fam",
-    output:
-        vcf=temp(out_dir / "harmonize_hg38/{ancestry}_harmonised_hg38.vcf.gz"),
-        index=temp(out_dir / "harmonize_hg38/{ancestry}_harmonised_hg38.vcf.gz.csi"),
-    log:
-        logs / "plink_to_vcf_{ancestry}.log",
-    container:
-        config["containers"]["plink_bcftools"]
-    params:
-        in_pfx=lambda w, input: pfx(input.bed, ".bed"),
-        out_pfx=lambda w, output: pfx(output.vcf, ".vcf.gz"),
-    # conda:
-    #     "../envs/plink-bcftools.yaml"
-    shell:
-        """
-        plink2 --bfile {params.in_pfx} \
-            --recode vcf id-paste=iid \
-            --chr 1-22 \
-            --out {params.out_pfx}
-
-        mv {params.out_pfx}.log {log}
-
-        bgzip {params.out_pfx}.vcf
-        bcftools index {output.vcf}
-        """
-
-
-rule vcf_fixref_hg38:
-    input:
-        fasta=config["refs"]["hg38_int_fa"],
-        vcf=config["refs"]["vcf"],
-        index=config["refs"]["vcf"] + ".tbi",
-        data_vcf=out_dir / "harmonize_hg38/{ancestry}_harmonised_hg38.vcf.gz",
-    output:
-        vcf=temp(out_dir / "vcf_fixref_hg38/{ancestry}_fixref_hg38.vcf.gz"),
-        index=temp(out_dir / "vcf_fixref_hg38/{ancestry}_fixref_hg38.vcf.gz.csi"),
-    log:
-        logs / "vcf_fixref_hg38/fixref_{ancestry}.log",
-    container:
-        config["containers"]["bcftools"]
-    # conda:
-    #     "../envs/bcftools.yaml"
-    shell:
-        """
-        # Every command writes its messages to the log, the statistics of
-        # +fixref among them. Snakemake's bash runs with pipefail, so a failure
-        # anywhere in the pipe fails the rule
-        exec 2>{log}
-        bcftools +fixref {input.data_vcf} -- -f {input.fasta} -i {input.vcf} \
-            | bcftools norm --check-ref x -f {input.fasta} -Oz -o {output.vcf}
-        bcftools index {output.vcf}
-        """
-
-
-# HWE and MAF are computed on the cohort's unrelated subset only, so that a
-# donor's repeat arrays are not counted twice. The per-site values are then
-# copied onto the all-samples VCF with bcftools annotate (matched on
-# CHROM/POS/REF/ALT), so every sample goes through the same variant filter
-# and related samples stay in the output. F_MISSING is not a tag but
-# evaluated from the genotypes at filter time, deliberately over all samples:
-# missingness measures probe quality, and every array is an independent
-# observation of it.
-# Small batches: with fewer than min_stats_samples unrelated samples in the
-# batch (including none), the HWE and MAF tests are skipped and only the
-# missingness filter is applied. Group statistics mean little at that size,
-# and "MAF > pre_maf" then mostly removes sites the few samples happen not to
-# vary at (in a single-sample batch, every homozygous site), leaving too few
-# measured sites to impute from. See the README ("Related samples") for the
-# reasoning behind the default of 50. The cost: a probe that only misbehaves
-# in a small batch is not caught there.
-# Caveat: a site whose only minor-allele carriers sit outside the unrelated
-# subset has subset MAF 0 and is dropped for everyone. Harmless while every
-# excluded sample is a same-donor duplicate, but a true relative pair would
-# lose its private variants.
-rule filter_preimpute_vcf:
-    input:
-        vcf=out_dir / "vcf_fixref_hg38/{ancestry}_fixref_hg38.vcf.gz",
-        # bcftools annotate reads the target through a synced reader, so the
-        # target index is needed too, not just the annotation file's
-        index=out_dir / "vcf_fixref_hg38/{ancestry}_fixref_hg38.vcf.gz.csi",
-        unrelated=post_qc_plink / "unrelated_sample_ids.txt",
-    output:
-        batch_samples=temp(
-            out_dir / "filter_preimpute_vcf/{ancestry}_batch_samples.txt"
-        ),
-        stats_samples=temp(
-            out_dir / "filter_preimpute_vcf/{ancestry}_stats_samples.txt"
-        ),
-        unrel_tagged_vcf=temp(
-            out_dir / "filter_preimpute_vcf/{ancestry}_unrelated_tagged.vcf.gz"
-        ),
-        unrel_tagged_index=temp(
-            out_dir / "filter_preimpute_vcf/{ancestry}_unrelated_tagged.vcf.gz.csi"
-        ),
-        filtered_vcf=temp(out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz"),
-        filtered_index=temp(
-            out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz.csi"
-        ),
-    log:
-        logs / "filter_preimpute_vcf/filter_{ancestry}.log",
-    container:
-        config["containers"]["bcftools"]
-    params:
-        maf=config["params"]["pre_maf"],
-        missing=config["params"]["snp_missing_pct"],
-        hwe=config["params"]["snp_hwe"],
-        min_stats=int(config["params"].get("min_stats_samples", 50)),
-    # conda:
-    #     "../envs/bcftools.yaml"
-    shell:
-        """
-        export BCFTOOLS_PLUGINS="$CONDA_PREFIX/libexec/bcftools"
-
-        #Restrict the cohort-wide unrelated keep-list to this ancestry batch.
-        #The list can be short or empty: KING keeps one array per donor
-        #cohort-wide, but ancestry is assigned per array, so a donor's kept
-        #array can sit in another batch
-        bcftools query -l {input.vcf} >{output.batch_samples}
-        awk 'NR==FNR {{keep[$1]; next}} ($1 in keep)' {input.unrelated} {output.batch_samples} >{output.stats_samples}
-        n_stats=$(wc -l <{output.stats_samples})
-        echo "$n_stats of $(wc -l <{output.batch_samples}) samples available for variant statistics" >{log}
-
-        if [[ "$n_stats" -ge {params.min_stats} ]]; then
-            #Add tags, computed over the unrelated subset only; the genotypes are
-            #then dropped (-G) because annotate below only reads the INFO column
-            bcftools view -S {output.stats_samples} {input.vcf} 2>>{log} \
-                | bcftools +fill-tags 2>>{log} \
-                | bcftools view -G -Oz -o {output.unrel_tagged_vcf} 2>>{log}
-            bcftools index {output.unrel_tagged_vcf} 2>>{log}
-
-            #Transfer the unrelated-subset statistics onto the all-samples VCF and
-            #filter non-HWE, poorly called and rare variants
-            source_cmd=(bcftools annotate -a {output.unrel_tagged_vcf} -c INFO/HWE,INFO/MAF {input.vcf})
-            keep_expr='INFO/HWE > {params.hwe} & F_MISSING < {params.missing} & MAF[0] > {params.maf}'
-        else
-            #Too few unrelated samples for group statistics: missingness only.
-            #Said loudly, because it changes which sites this batch keeps
-            echo "WARNING: fewer than {params.min_stats} unrelated samples in this batch; HWE and MAF filters skipped, missingness filter still applied" >>{log}
-            touch {output.unrel_tagged_vcf} {output.unrel_tagged_index}
-            source_cmd=(bcftools view {input.vcf})
-            keep_expr='F_MISSING < {params.missing}'
-        fi
-
-        #Apply the variant filter to all samples, then drop variants with
-        #abnormal alleles and duplicates. Every command of the pipe writes its
-        #messages to the log
-        "${{source_cmd[@]}}" 2>>{log} \
-            | bcftools filter -i "$keep_expr" 2>>{log} \
-            | bcftools filter -e 'REF="N" | REF="I" | REF="D"' 2>>{log} \
-            | bcftools filter -e "ALT='.'" 2>>{log} \
-            | bcftools norm -d all 2>>{log} \
-            | bcftools norm -m+any 2>>{log} \
-            | bcftools view -m2 -M2 -Oz -o {output.filtered_vcf} 2>>{log}
-
-        #Index the output file
-        bcftools index {output.filtered_vcf} 2>>{log}
-        """
-
-
 rule het:
     input:
-        vcf=(
-            rules.select_common_sites.output.vcf
-            if joint_batch
-            else out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz"
-        ),
+        vcf=rules.select_common_sites.output.vcf,
         psam=post_qc_plink / "post_qc.psam",
         group_script=Path(workflow.basedir) / "scripts/het_by_group.sh",
     output:
@@ -348,7 +20,6 @@ rule het:
         # planned this rule, and every rule after it, again over finished
         # outputs
         script=str(Path(workflow.basedir) / "scripts/filter_het.R"),
-        joint=int(joint_batch),
         het_pfx=lambda w, output: pfx(output.het, ".het"),
     # conda:
     #     "../envs/het.yaml"
@@ -357,24 +28,15 @@ rule het:
         gunzip -c {input.vcf} \
             | sed 's/^##fileformat=VCFv4.3/##fileformat=VCFv4.2/' \
                 >{output.tmp_vcf} 2>{log}
-        if [[ {params.joint} == 1 ]]; then
-            bash {input.group_script:q} {output.tmp_vcf:q} {input.psam:q} {params.script:q} \
-                {output.het:q} {output.inds:q} {output.passed:q} {output.passed_list:q} 2>>{log:q}
-        else
-            vcftools --vcf {output.tmp_vcf:q} --het --out {params.het_pfx:q} 2>>{log:q}
-            Rscript {params.script:q} {output.het:q} {output.inds:q} {output.passed:q} {output.passed_list:q} 2>>{log:q}
-        fi
+        bash {input.group_script:q} {output.tmp_vcf:q} {input.psam:q} {params.script:q} \
+            {output.het:q} {output.inds:q} {output.passed:q} {output.passed_list:q} 2>>{log:q}
         """
 
 
 rule het_filter:
     input:
         passed_list=out_dir / "het/{ancestry}_het_passed.txt",
-        vcf=(
-            rules.select_common_sites.output.vcf
-            if joint_batch
-            else out_dir / "filter_preimpute_vcf/{ancestry}_filtered.vcf.gz"
-        ),
+        vcf=rules.select_common_sites.output.vcf,
     output:
         vcf=temp(out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz"),
         index=temp(out_dir / "het_filter/{ancestry}_het_filtered.vcf.gz.csi"),
@@ -471,10 +133,7 @@ rule minimac_imputation:
         minimac4="minimac4",
         chunk_length=config["params"]["chunk_length"],
         impute_format=",".join(
-            dict.fromkeys(
-                config["params"]["impute_format"].split(",")
-                + (["HDS"] if joint_batch else [])
-            )
+            dict.fromkeys(config["params"]["impute_format"].split(",") + ["HDS"])
         ),
         out_pfx=lambda w, output: pfx(output.vcf, ".dose.vcf.gz"),
     shell:
@@ -493,11 +152,7 @@ rule minimac_imputation:
 rule combine_vcfs_ancestry:
     input:
         vcfs=lambda wildcards: expand(
-            (
-                out_dir / "minimac_annotated/cohort_chr{chr}.vcf.gz"
-                if joint_batch
-                else out_dir / "minimac_imputed/{ancestry}_chr{chr}.dose.vcf.gz"
-            ),
+            out_dir / "minimac_annotated/cohort_chr{chr}.vcf.gz",
             ancestry=wildcards.ancestry,
             chr=chromosomes,
         ),
@@ -521,43 +176,9 @@ rule combine_vcfs_ancestry:
         """
 
 
-rule combine_vcfs_all:
-    input:
-        vcfs=expand(
-            out_dir / "vcf_merged_by_ancestries/{ancestry}_imputed_hg38.vcf.gz",
-            ancestry=ancestry_subsets,
-        ),
-        indices=expand(
-            out_dir / "vcf_merged_by_ancestries/{ancestry}_imputed_hg38.vcf.gz.csi",
-            ancestry=ancestry_subsets,
-        ),
-    output:
-        combined=temp(out_dir / "vcf_all_merged/imputed_hg38.vcf.gz"),
-        ind=temp(out_dir / "vcf_all_merged/imputed_hg38.vcf.gz.csi"),
-    log:
-        logs / "combine_vcfs_all.log",
-    container:
-        config["containers"]["bcftools"]
-    params:
-        n_groups=lambda w, input: len(input.vcfs),
-    # conda:
-    #     "../envs/bcftools.yaml"
-    shell:
-        """
-        # bcftools merge stops when given one file. With one ancestry group,
-        # that group's file already holds every array and is copied unchanged
-        if [[ {params.n_groups} -gt 1 ]]; then
-            bcftools merge -Oz {input.vcfs} >{output.combined} 2>{log}
-        else
-            cp {input.vcfs} {output.combined} 2>{log}
-        fi
-        bcftools index {output.combined} >>{log} 2>&1
-        """
-
-
 rule restore_vcf_header:
     input:
-        vcf=out_dir / "vcf_all_merged/imputed_hg38.vcf.gz",
+        vcf=out_dir / "vcf_merged_by_ancestries/cohort_imputed_hg38.vcf.gz",
         id_map=config["deps"]["id_map"],
     output:
         reheadered=temp(out_dir / "restore_header/imputed_hg38.vcf.gz"),
@@ -587,21 +208,19 @@ rule get_preimpute_XY:
     input:
         preimpute=config["deps"]["input_vcf"],
         map=config["refs"]["chr2int"],
-        psam=post_qc_plink / "post_qc.psam",
+        samples=rules.measured_samples.output.samples,
     output:
         input_idx=temp(out_dir / "preimpute_input.vcf.gz.csi"),
         pre_XY=temp(out_dir / "preimpute_XY.vcf.gz"),
         pre_XY_idx=temp(out_dir / "preimpute_XY.vcf.gz.csi"),
-        samples=temp(out_dir / "post_qc_samples.txt"),
     log:
         logs / "preimpute_XY.log",
     container:
         config["containers"]["bcftools_biocontainer"]
     shell:
         """
-        awk 'NR>1 {{print $2}}' {input.psam} >{output.samples} 2>{log}
         bcftools index -o {output.input_idx} {input.preimpute} 2>>{log}
-        bcftools view -r chrX,chrY -S {output.samples} \
+        bcftools view -r chrX,chrY -S {input.samples} \
             {input.preimpute}##idx##{output.input_idx} 2>>{log} \
             | bcftools annotate --rename-chrs {input.map} 2>>{log} \
             | bcftools sort -Oz -o {output.pre_XY} 2>>{log}
@@ -632,7 +251,7 @@ rule reinsert_XY:
         # subset the XY records to match -- bcftools concat requires identical
         # sample sets in identical order across the two inputs.
         bcftools query -l {input.auto} >{output.order} 2>{log}
-        bcftools view -S {output.order} --force-samples -o {output.reordered_xy} {input.xy} 2>>{log}
+        bcftools view -S {output.order} -o {output.reordered_xy} {input.xy} 2>>{log}
         bcftools concat {input.auto} {output.reordered_xy} -Oz -o {output.vcf} 2>>{log}
         bcftools index {output.vcf} 2>>{log}
         """

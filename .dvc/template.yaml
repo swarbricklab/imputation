@@ -24,10 +24,8 @@
       - data/snp/genotyping/donors.hg38.vcf.gz
       - data/snp/plink_qc
       - data/snp/genotyping/id_map.tsv
-      - resources/genomes/hg38/ref_panel_QC/30x-GRCh38_NoSamplesSorted.vcf.gz
-      - resources/genomes/hg38/ref_genome_QC/Homo_sapiens.GRCh38.dna.primary_assembly.fa
+      - resources/genomes/hg38/ref_genome_QC
       - resources/genomes/GRCh38_chr.fai
-      - resources/liftover/GRCh37_to_GRCh38.chain.gz
       - resources/genomes/hg38/phasing/genetic_map/genetic_map_hg38_withX.txt.gz
       - resources/genomes/hg38/phasing/phasing_reference/
       - resources/reference/hg38/imputation

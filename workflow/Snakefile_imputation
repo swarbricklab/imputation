@@ -1,5 +1,4 @@
 from pathlib import Path
-import pandas as pd
 from snakemake.utils import min_version, validate
 
 min_version("7.32.4")
@@ -22,11 +21,7 @@ imputation = out_dir
 # [20, 22] then give the same run.
 chromosomes = sorted(int(c) for c in config["params"].get("chromosomes", range(1, 23)))
 
-psam = pd.read_csv(post_qc_plink / "post_qc.psam", sep="\t", dtype=str)
-joint_batch = config["params"].get("phasing_batch", "joint") == "joint"
-ancestry_subsets = (
-    ["cohort"] if joint_batch else sorted(psam["Provided_Ancestry"].unique())
-)
+ancestry_subsets = ["cohort"]
 
 
 record_workflow = "imputation"
@@ -34,6 +29,7 @@ record_workflow = "imputation"
 
 include: "rules/common.smk"
 include: "rules/run_record.smk"
+include: "rules/measured_handoff.smk"
 include: "rules/common_sites.smk"
 include: "rules/imputation.smk"
 include: "rules/imputation_reports.smk"
@@ -41,13 +37,16 @@ include: "rules/imputation_reports.smk"
 
 joint_tables = [
     rules.modeling_samples.output[0],
+    *rules.cohort_phasing_outcomes.output,
+    *expand(rules.actual_phasing_outcomes.output.sites, chr=chromosomes),
     rules.score_common_sites.output.ledger,
     rules.score_common_sites.output.group_ledger,
     rules.phasing_populations.output.groups,
+    *expand(rules.measured_chromosome.output.ledger, chr=chromosomes),
     rules.phasing_populations.output.manifest,
     *expand(rules.haplotype_stats.output, chr=chromosomes),
 ]
-imputation_tables = joint_tables if joint_batch else []
+imputation_tables = joint_tables
 
 
 include: "rules/imputation_record.smk"

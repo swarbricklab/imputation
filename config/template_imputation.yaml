@@ -1,13 +1,8 @@
 containers:
-  plink:               docker://ghcr.io/swarbricklab/imputation-plink:20260928
-  crossmap:            docker://ghcr.io/swarbricklab/imputation-crossmap:20260928
   bcftools:            docker://ghcr.io/swarbricklab/imputation-bcftools:20260928
   het:                 docker://ghcr.io/swarbricklab/imputation-het:20260928
   vcftools:            docker://ghcr.io/swarbricklab/imputation-vcftools:20260928
   eagle:               docker://ghcr.io/swarbricklab/imputation-eagle:20260928
-  r:                   docker://ghcr.io/swarbricklab/imputation-r:20260928
-  plink_bcftools:      docker://ghcr.io/swarbricklab/imputation-plink-bcftools:2.00a3.7
-  genotypeharmonizer:  docker://ghcr.io/swarbricklab/imputation-genotypeharmonizer:1.4.23
   minimac4:            docker://ghcr.io/swarbricklab/imputation-minimac4:1.0.2
   bcftools_biocontainer: docker://quay.io/biocontainers/bcftools:1.21--h8b25389_0
 
@@ -29,7 +24,6 @@ outs:
   logs: logs/snp/imputation
 
 refs:
-  vcf: resources/genomes/hg38/ref_panel_QC/30x-GRCh38_NoSamplesSorted.vcf.gz
   hg38_int_fa: resources/genomes/hg38/ref_genome_QC/Homo_sapiens.GRCh38.dna.primary_assembly.fa
   hg38_chr_fai: resources/genomes/GRCh38_chr.fai
   genetic_map: resources/genomes/hg38/phasing/genetic_map/genetic_map_hg38_withX.txt.gz
@@ -38,7 +32,6 @@ refs:
   bed: resources/bed/hg38exonsUCSC.bed
   int2chr: resources/genomes/chr_map/int2chr.txt
   chr2int: resources/genomes/chr_map/chr2int.txt
-  chain: resources/liftover/GRCh37_to_GRCh38.chain.gz
 
 params:
     # the maximum proportion that can be missing for a snp to be included (5% by default)
@@ -77,9 +70,10 @@ params:
     impute_format: "GT,DS,GP"
     # Autosomes to split by chromosome, phase and impute: integers from 1 to 22,
     # no repeats, in any order. Optional, default 1 to 22. A shorter list makes a
-    # smaller run for a test or a first look. The steps before the split still
-    # read every autosome, and chrX and chrY are copied from deps.input_vcf
-    # whatever the list holds. Set the list in a config file: --config passes it
+    # smaller run for a test or a first look. The measured calls are read for the
+    # listed autosomes only, so each array's heterozygosity rate differs from a
+    # full run's. chrX and chrY are copied from deps.input_vcf whatever the list
+    # holds. Set the list in a config file: --config passes it
     # as text, which the schema refuses, and a second --configfile flag replaces
     # the first. For a one-off list, give two files to one flag:
     # --configfile <this config> chromosomes.yaml

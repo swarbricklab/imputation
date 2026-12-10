@@ -33,7 +33,7 @@ expected.
 | het outlier removal | opt-in, **default keep all** | always removes | always removes |
 | Ancestry method | `pam(PC1–10)`, explicit cols | `pam(scores[,2:11])` — **IID-col bug** | `knn` (caret, PC1–10) |
 | Sex/ancestry mismatch | sex kept and reported per array; ancestry auto-`UPDATE`, unattended | blank col, **interactive** curation | blank col, interactive |
-| Pre-imputation MAF | single global `pre_maf` (config) | per-ancestry, **interactive prompt** | per-ancestry, interactive |
+| Pre-imputation MAF | **none**: sites are chosen by missingness, HWE within ancestry groups and an unobserved-allele test | per-ancestry, **interactive prompt** | per-ancestry, interactive |
 | Chromosomes | 1–22 **+ X/Y reinserted** | 1–22 only (X/Y dropped) | 1–22 only |
 | Post-imputation filter | `filter_maf_r2` + `filter_exons_indels` | `filter4demultiplexing` | **none** |
 | &nbsp;&nbsp;· R² | **`> 0.8`**, configurable | `>= 0.3`, hardcoded | — |
@@ -65,8 +65,9 @@ het_pass <- subset(het, (HET_RATE > mean-3*sd) & (HET_RATE < mean+3*sd))
 ```
 
 We use the symmetric band and make removal opt-in via `het_remove_outliers` (**default
-`false`**: list outliers in `qc/filter_het/<group>_het_failed.inds` beside the rates in
-`qc/vcftools/<group>_het.het`, keep all samples). Rationale: tumour-derived
+`false`**: list outliers, found within each ancestry group, in
+`qc/filter_het/cohort_het_failed.inds` beside the rates in `qc/vcftools/cohort_het.het`, keep
+all samples). Rationale: tumour-derived
 genotypes have low heterozygosity from LOH; dropping them discards good donors and harms
 demultiplexing. (The sibling Powell repo independently uses the symmetric band too.)
 
@@ -99,18 +100,22 @@ sample IDs from `id_map`; `run_plink` builds a pgen with the genotyping stage's 
 `restore_vcf_header` renames samples back before the final output. With no provided ancestry,
 every sample registers an ancestry mismatch that the auto-`UPDATE` fills.
 
-**Single global pre-imputation MAF.** WG1 applies a per-ancestry MAF (from the interactive
-prompt); we use one global `pre_maf` config value (default `0.0` — no pre-imputation MAF
-filter). Both run `bcftools +fill-tags` first; ours runs it on the unrelated subset only (next
-paragraph).
+**No pre-imputation MAF.** WG1 applies a per-ancestry MAF (from the interactive prompt).
+This workflow applies none: `score_common_sites` keeps a site by its missingness
+(`snp_missing_pct`), by HWE (`snp_hwe`) and, by default, by a test that both alleles are
+observed in the unrelated reference arrays (`exclude_unobserved_allele`). Both run
+`bcftools +fill-tags` first; ours counts the unrelated reference arrays apart (next
+paragraph). `pre_maf` is still accepted in the config and no rule reads it.
 
 **Related samples kept.** The relatedness check no longer removes anyone: the final VCF feeds
 demultiplexing, so every array a donor has stays available. KING's keep-list is published as
-`unrelated_sample_ids.txt`; `filter_preimpute_vcf` computes HWE and MAF on that subset and
-applies the resulting variant filter to all samples (per-variant missingness is taken over all
-samples). A batch with fewer than `min_stats_samples` unrelated samples (default 50) skips the
-HWE and MAF tests and gets the missingness filter only, so a small ancestry group keeps its
-measured sites. WG1 has no relatedness step.
+`unrelated_sample_ids.txt` (or the arrays listed in `deps.reference_arrays`, thinned to an
+unrelated set). The whole cohort is phased together: `score_common_sites` tests HWE within
+each ancestry group on its unrelated reference arrays and applies the one resulting site list
+to all samples (missingness is taken over all samples by default, `missingness_population`).
+An ancestry group with fewer than `min_stats_samples` unrelated reference arrays (default 50)
+gets no HWE test, so a small ancestry group keeps its measured sites. WG1 has no relatedness
+step.
 
 ### New outputs
 
@@ -144,11 +149,12 @@ demultiplexing):
 - **Containers, not a monolith.** Each rule runs a pinned public tool in a per-rule OCI image,
   replacing the retired monolithic Singularity image.
   Tool versions are pinned to those the retired `.sif` shipped (bcftools 1.10.2, plink
-  1.90b6.21 / plink2 2.00a3.7, vcftools 0.1.16, CrossMap 0.6.5, GenotypeHarmonizer 1.4.23,
-  Eagle 2.4.1, Minimac4 1.0.2). See the README.
+  1.90b6.21 / plink2 2.00a3.7, vcftools 0.1.16, Eagle 2.4.1, Minimac4 1.0.2). See the
+  README.
 - **Public reference data** via `dvc import-url` + `prep.sh`, vs baked-in / manual refs.
-- **Configurable thresholds** (`pre_maf`, `post_maf`, `post_r2`, `snp_missing_pct`, `snp_hwe`,
-  `chunk_length`, `het_remove_outliers`) vs hard-coded / interactive.
+- **Configurable thresholds** (`post_maf`, `post_r2`, `snp_missing_pct`, `snp_hwe`,
+  `min_stats_samples`, `exclude_unobserved_allele`, `chunk_length`, `het_remove_outliers`) vs
+  hard-coded / interactive.
 - **Deterministic & unattended** — no interactive prompts; run-varying header metadata is
   stripped, so reruns from identical inputs are byte-identical; the final file is written in
   one stream, with no uncompressed copy beside it.

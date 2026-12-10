@@ -17,8 +17,8 @@ It contains two workflows that run in sequence:
 1. **QC** (`Snakefile_qc`, `rules/qc.smk`) — filters samples (missingness),
    flags related samples, checks reported sex, and assigns ancestry by
    comparison against a 1000 Genomes reference.
-2. **Imputation** (`Snakefile_imputation`, `rules/imputation.smk`) — lifts the
-   genotypes to GRCh38, harmonises and fixes reference alleles, phases, imputes
+2. **Imputation** (`Snakefile_imputation`, `rules/imputation.smk`) — matches measured
+   GRCh38 alleles to the phasing reference, phases one cohort, imputes
    missing variants against a 1000 Genomes reference panel, and filters the
    result (MAF, imputation R², exonic regions) to produce SNP profiles.
 
@@ -41,7 +41,7 @@ assign cells to donors in multiplexed 10x Chromium pools.
 
 ## Inputs (from `genotyping`)
 
-- **VCF** — genotype calls for all samples (hg19 for QC; hg38 for imputation, used only for chrX/chrY)
+- **VCF** — genotype calls for all samples (hg19 for QC; hg38 for imputation on all measured chromosomes)
 - **psam** — a sample description file for `plink`
 - **id map** — maps original sample ids to the `plink`-safe ids in the `.psam`
 
@@ -62,11 +62,10 @@ assign cells to donors in multiplexed 10x Chromium pools.
 
 Each workflow also writes a `qc/` folder inside its output folder:
 `<outs.post_qc_plink>/qc/` for the QC workflow and `<outs.results>/qc/` for the
-imputation workflow. Nothing in it is read by a later step, and no other output
-changes because of it.
+imputation workflow. The reference population list and allele-selection evidence record the populations and sites used by imputation.
 
 Files the tools already write are kept under `qc/<tool>/` with the tool's own
-names (`<group>` is an ancestry group):
+names:
 
 | Workflow | File | What it holds |
 |---|---|---|
@@ -75,12 +74,12 @@ names (`<group>` is an ancestry group):
 | QC | `plink/check_sex.sexcheck` | plink's sex check: the F statistic and the sex it infers per array |
 | QC | `plink2/final_subset_pruned_data_pcs.sscore`, `plink2/subset_pruned_1000g_pcs_projected.sscore` | Principal-component scores of the arrays and of the 1000 Genomes reference, which the ancestry assignment clusters |
 | QC | `plink2/relatedness_check.kin0`, `plink2/relatedness_check.king.cutoff.in.id`, `plink2/relatedness_check.king.cutoff.out.id` | KING's kinship table and the arrays it keeps in and leaves out of the unrelated subset (copies of the files in `relatedness/`) |
-| Imputation | `crossmap/<group>_crossmap_output.bed.unmap` | The probe sets CrossMap could not lift to GRCh38 |
-| Imputation | `genotypeharmonizer/<group>_snpLog.log.gz`, `genotypeharmonizer/<group>_idUpdates.txt.gz` | What GenotypeHarmonizer did to each probe set it excluded or swapped, and each id it replaced with the reference panel's |
-| Imputation | `vcftools/<group>_het.het`, `filter_het/<group>_het_failed.inds` | Heterozygosity per array, and the arrays more than 3 SD from their group's mean rate. With `het_remove_outliers: false` they are listed here and kept in the VCF |
-| Imputation | `minimac4/<group>.info.gz` | Minimac's per-site accuracy and frequency, its `.info` files joined over the chromosomes |
+| Imputation | `vcftools/cohort_het.het`, `filter_het/cohort_het_failed.inds` | Heterozygosity per array, and the arrays more than 3 SD from their ancestry group's mean rate. With `het_remove_outliers: false` they are listed here and kept in the VCF |
+| Imputation | `minimac4/cohort.info.gz` | Minimac's per-site accuracy and frequency, its `.info` files joined over the chromosomes |
 | QC, Imputation | `run.json` | The run record of each workflow: a digest of every input, each tool's version, the parameters read, and a digest and row count of each kept table and delivered file. `run_id` is a digest of the inputs, tools and parameters. The module's commit is read when the record is written, so a move of the module's pin that changes no rule and no script plans nothing over a finished run. A pin move that changes a script plans the rules that run it, and a rule that keeps a report reads temporary files of Eagle or Minimac, so those tools are planned with it: where the change alters no output, run `snakemake --touch` over the finished run first |
 | Imputation | `run_header.txt` | The header lines given to the delivered VCF, `##imputation_run_id` among them. Kept so that writing the record again does not plan the VCF again |
+
+The imputation reports retain results for the single `cohort` batch. `phasing_population_members.tsv` maps the target IIDs to the population codes in `phasing_populations.tsv`. `phasing_reference_tests.tsv.gz` and `phasing_site_selection.tsv.gz` give the reference population counts, HWE, missingness and overlapping rejection reasons. Per chromosome, `phasing_allele_match.tsv.gz` records the original probe ID and its allele match to the phasing reference, and `phasing_outcomes.tsv.gz` records the result for each measured probe in Eagle. `arrays.imputation.phasing.tsv` and `site_funnel.imputation.tsv` retain the actual sample order and stage counts. The original probe coordinates and calls come from the producer's hg38 VCF. The retired module liftover and allele-harmonization reports are replaced by these ordered-allele checks.
 
 The QC workflow's record of a four-array test run follows, abridged, with each
 digest cut to its first 12 characters and `"…": "…"` where entries are left out:
@@ -126,11 +125,10 @@ under `outputs`.
 No sample is removed by the sex, ancestry or relatedness checks.
 QC preserves each supplied sex value, including unknown. The PLINK chromosome-X estimate and disagreement flag are available in `qc/arrays.imputation_qc.tsv`. An ancestry mismatch updates the PCA assignment.
 Related samples (in practice, repeat arrays of the same donor) also stay: the final VCF is used for SNP demultiplexing, so every array a donor has must remain available downstream.
-So that repeat arrays don't distort the variant statistics (HWE, MAF), those are computed on the unrelated subset only (`unrelated_sample_ids.txt`) and the resulting variant filters are applied to all samples (see rule `filter_preimpute_vcf`).
-The exception is per-variant missingness, which measures probe quality: every array is an independent observation of that, so it is taken over all samples.
-An ancestry batch with fewer than `min_stats_samples` unrelated samples (default 50) skips the HWE and MAF tests and gets the missingness filter only.
-Group statistics mean little in a small batch, and requiring a site to vary within it mostly removes sites the few samples happen to agree at, which leaves too few measured sites to impute from.
-50 is a rule of thumb, not a derived optimum: at the default `snp_hwe` of 1e-6 the HWE test cannot reject anything with fewer than about 24 samples, and at 50 samples a variant at 5% frequency is still only expected about 5 times.
+The default statistics use the post-QC unrelated subset. A consumer can list raw IDs in `deps.reference_arrays`. In that case, an unrelated set is chosen within the eligible arrays using the QC kinship pairs. Use `deps.kinship_pairs` for a historical QC run whose kinship table is outside the post-QC reports directory. Set `params.kinship_cutoff` to the QC cutoff and ensure its retained table includes all pairs above that cutoff. A QC run with no run record also needs `params.kinship_table_floor`, the lowest kinship its pairs table reports, which may not exceed the cutoff; with a run record both values are read from it. All target arrays receive the same selected site list. HWE is tested within ancestry groups having enough called unrelated reference arrays (`min_stats_samples`, default 50). `exclude_unobserved_allele` tests if both alleles were observed in the reference subset. `missingness_population` selects ALL or REFERENCE as the missingness denominator.
+
+Minimac retains native AF and R². `AC_REF`, `AN_REF` and `AF_REF` count called alleles in the eligible unrelated arrays. `NH_<group>` and `AF_HDS_<group>` give the haplotype dosage count and mean per ancestry group. The header gives the reference sample count per group. The per-chromosome tables `qc/minimac4/chr<N>.haplotype_stats.tsv.gz` hold these columns, the same two for all arrays (`NH_COHORT`, `AF_HDS_COHORT`) and `R2_<group>` and `R2_COHORT`, the haplotype dosage variance divided by p(1−p). R² there is missing for monomorphic populations and where fewer than `min_r2_arrays` arrays have two callable haplotypes (default 2). The VCF's INFO carries none of the R² columns or the cohort columns: scored against whole-genome sequencing on arrays outside their own calculation, the group R² ranked errors worse than Minimac's `R2` in every group, and the cohort columns repeat Minimac's `R2` and `AF`. Read `R2` per record and `GP` per genotype.
+
 In the metadata, arrays of the same donor (kinship at or above `king_duplicate_cutoff`; repeat arrays or identical twins) share a `kinship_group`, and `genotype_call_rate` gives a basis for choosing among them.
 The key is optional, and its default (0.3, the template's value) sits below the textbook same-person value (~0.35) because tumour arrays lose heterozygous sites (loss of heterozygosity), which lowers a donor's tumour–blood kinship, while staying well above the 0.25 expected for parent–child or sibling pairs.
 The PLINK diagnostic uses the cohort allele frequencies and the biallelic X markers of the hg19 fileset outside the pseudoautosomal regions (2,699,521 to 154,931,043), so an array with no call there is undetermined. Marker LD and ancestry are unadjusted. Tumour allele loss can affect its F statistic. The retained check log records how many X markers PLINK scanned.
@@ -154,11 +152,9 @@ public version:
 
 | Step | Tool | Version |
 |------|------|---------|
-| VCF manipulation, reference fixing (`+fixref`) | `bcftools` | 1.10.2 |
+| VCF manipulation | `bcftools` | 1.10.2 |
 | QC, ancestry, format conversion | `plink` / `plink2` | 1.90b6.21 / 2.00a3.7 |
-| Missingness, heterozygosity, site filtering | `vcftools` | 0.1.16 |
-| Liftover hg19 → GRCh38 | `CrossMap` | 0.6.5 |
-| Strand/allele harmonisation | `GenotypeHarmonizer` | 1.4.23 |
+| Heterozygosity, site filtering | `vcftools` | 0.1.16 |
 | Phasing | `Eagle` | 2.4.1 |
 | Imputation | `Minimac4` | 1.0.2 |
 | Het filter + ancestry-PCA plotting (R scripts) | `R` (`r-base`) | 4.3 |
@@ -172,8 +168,8 @@ Versions are pinned to those the upstream monolithic `.sif` shipped — see
 > from a pinned, public per-rule OCI image under
 > [`ghcr.io/swarbricklab`](https://github.com/orgs/swarbricklab/packages) (built with
 > [absconda](https://github.com/swarbricklab/absconda)), selected via the `containers:` map in the config; run with
-> `--use-singularity` (the bundled `nci` profile already does). GenotypeHarmonizer and
-> Minimac4 (no bioconda package) are baked into their images; the reheader step uses
+> `--use-singularity` (the bundled `nci` profile already does). Minimac4 (no bioconda
+> package) is baked into its image; the reheader step uses
 > the public `quay.io/biocontainers/bcftools:1.21` image.
 
 ## Reference data and provenance
@@ -186,7 +182,7 @@ access to any private registry:
   imputation reference, 1000 Genomes 30x-GRCh38 phasing/panel, GRCh38 QC FASTA)
 - `resources/1000G.tar.gz` — 1000 Genomes phase-3 plink (ancestry QC)
 - `resources/bed/hg38exonsUCSC.bed` — hg38 exon BED
-- `resources/liftover/GRCh37_to_GRCh38.chain.gz` — Ensembl GRCh37→GRCh38 liftover chain
+- `resources/liftover/GRCh37_to_GRCh38.chain.gz` — Ensembl GRCh37→GRCh38 liftover chain; still tracked, but no rule reads it, since imputation reads the producer's hg38 VCF
 - `resources/genomes/chr_map/`, `resources/genomes/GRCh38_chr.fai` — small, git-tracked
 
 Fetch, then extract into the paths the config/rules expect:
@@ -196,8 +192,7 @@ Fetch, then extract into the paths the config/rules expect:
 dvc pull
 # Or, without remote access, re-download straight from the public source URLs:
 dvc update resources/eQTLGenImpRef.tar.gz.dvc resources/1000G.tar.gz.dvc \
-           resources/bed/hg38exonsUCSC.bed.dvc \
-           resources/liftover/GRCh37_to_GRCh38.chain.gz.dvc
+           resources/bed/hg38exonsUCSC.bed.dvc
 
 ./prep.sh    # extract the archives into place; tarballs can then be deleted
 ```
@@ -224,8 +219,7 @@ sc-eQTLGen sources, as requested by the WG1 authors:**
 - Neavin *et al.* (2024), *Genome Biology* — **Demuxafy**, the downstream
   demultiplexing framework these SNP profiles feed.
 - The reference panels and tools above per their own citation requirements
-  (1000 Genomes Project; Minimac4; Eagle; plink; bcftools; GenotypeHarmonizer;
-  CrossMap).
+  (1000 Genomes Project; Minimac4; Eagle; plink; bcftools).
 
 See `CITATION.cff` for how to cite this workflow itself.
 
@@ -259,18 +253,17 @@ others, so a config without them runs as before:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `params.min_stats_samples` | `50` | Unrelated reference arrays an ancestry group needs, in all and with a call at the site, before a site is tested for HWE in that group; a smaller group is not tested ([Related samples](#related-samples)). With `phasing_batch: ancestry`, unrelated samples an ancestry batch needs before the HWE and MAF filters apply to it |
+| `params.min_stats_samples` | `50` | Unrelated reference arrays an ancestry group needs, in all and with a call at the site, before a site is tested for HWE in that group; a smaller group is not tested ([Related samples](#related-samples)) |
 | `params.het_remove_outliers` | `false` | Remove heterozygosity-rate outliers within an ancestry group |
 | `params.chromosomes` | 1 to 22 | Autosomes to split by chromosome, phase and impute, as integers without repeats |
 
 A shorter `chromosomes` list makes a smaller run, for a test or a first look.
-Only the steps per chromosome follow the list, which are the split by
-chromosome, Eagle, Minimac4 and the join of each ancestry batch. The steps
-before the split still read every autosome, so each array's heterozygosity
-rate is computed as in a full run. chrX and chrY are not imputed. Their records
-are copied from `deps.input_vcf` whatever the list holds, so a run with
-`chromosomes: [20, 21, 22]` writes chr20, chr21 and chr22 and the same chrX and
-chrY records as a full run.
+The measured calls are read for the listed autosomes only, so site selection,
+each array's heterozygosity rate, phasing and imputation see those autosomes
+alone, and the heterozygosity rate differs from a full run's. chrX and chrY
+are not imputed. Their records are copied from `deps.input_vcf` whatever the
+list holds, so a run with `chromosomes: [20, 21, 22]` writes chr20, chr21 and
+chr22 and the same chrX and chrY records as a full run.
 
 Set `chromosomes` in a config file. Snakemake 7 reads a value given with
 `--config` as text, so `--config 'params={chromosomes: [21, 22]}'` stops at start

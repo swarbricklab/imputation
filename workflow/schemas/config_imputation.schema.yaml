@@ -18,7 +18,7 @@ properties:
       genotypeharmonizer: {type: string}
       minimac4: {type: string}
       bcftools_biocontainer: {type: string}
-    required: [plink, crossmap, bcftools, het, vcftools, eagle, r, plink_bcftools, genotypeharmonizer, minimac4, bcftools_biocontainer]
+    required: [bcftools, het, vcftools, eagle, minimac4, bcftools_biocontainer]
   deps:
     type: object
     properties:
@@ -49,7 +49,7 @@ properties:
       int2chr: {type: string}
       chr2int: {type: string}
       chain: {type: string}
-    required: [vcf, hg38_int_fa, hg38_chr_fai, genetic_map, phasing, impute, bed, int2chr, chr2int, chain]
+    required: [hg38_int_fa, hg38_chr_fai, genetic_map, phasing, impute, bed, int2chr, chr2int]
     additionalProperties: false
   params:
     type: object
@@ -57,7 +57,7 @@ properties:
       snp_missing_pct: {type: number}
       snp_hwe: {type: number}
       chunk_length: {type: integer}
-      phasing_batch: {enum: [joint, ancestry]}
+      phasing_batch: {enum: [joint]}
       missingness_population: {enum: [ALL, REFERENCE]}
       exclude_unobserved_allele: {type: boolean}
       min_r2_arrays: {type: integer, minimum: 2}
