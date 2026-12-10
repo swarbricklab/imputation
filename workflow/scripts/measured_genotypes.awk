@@ -3,16 +3,18 @@
 # With -v otv=1 a sixth column holds INFO/OTV_RECALLED ("1" when set). A
 # flagged probe is listed only at an allele no unflagged probe measures, and
 # the allele is flagged only then, when every one of its probes is.
-BEGIN { FS=OFS="\t"; first=(otv ? 7 : 6) }
+# With -v gq=1 each sample column is GT:GQ, and the qualities are written
+# beside the calls as MGQ, in the same probe order.
+BEGIN { FS=OFS="\t"; first=(otv ? 7 : 6); format=(gq ? "MGT:MGQ" : "MGT") }
 function flush(    i,j,k,s) {
     for (i=1; i<=n; i++) {
         k=keys[i]
         s=((k,0) in probes) ? 0 : 1
-        printf "%s\t%s\t.\t%s\t%s\t.\t.\tMEASURED;MEASURED_PROBE=%s%s\tMGT", chrom,pos,ref[k],alt[k],probes[k,s],(s ? ";OTV_RECALLED" : "")
-        for (j=first; j<=width; j++) printf "\t%s",calls[k,s,j]
+        printf "%s\t%s\t.\t%s\t%s\t.\t.\tMEASURED;MEASURED_PROBE=%s%s\t%s", chrom,pos,ref[k],alt[k],probes[k,s],(s ? ";OTV_RECALLED" : ""),format
+        for (j=first; j<=width; j++) printf "\t%s%s",calls[k,s,j],(gq ? ":" quals[k,s,j] : "")
         printf "\n"
     }
-    delete keys; delete ref; delete alt; delete probes; delete calls
+    delete keys; delete ref; delete alt; delete probes; delete calls; delete quals
     n=0
 }
 {
@@ -24,12 +26,16 @@ function flush(    i,j,k,s) {
         keys[++n]=k
         ref[k]=$4; alt[k]=$5
     }
-    if (!((k,s) in probes)) {
-        probes[k,s]=$3
-        for (i=first;i<=NF;i++) calls[k,s,i]=$i
-    } else {
-        probes[k,s]=probes[k,s] "," $3
-        for (i=first;i<=NF;i++) calls[k,s,i]=calls[k,s,i] "," $i
+    more=((k,s) in probes)
+    probes[k,s]=(more ? probes[k,s] "," : "") $3
+    for (i=first;i<=NF;i++) {
+        call=$i
+        if (gq) {
+            cut=index($i,":")
+            call=substr($i,1,cut-1)
+            quals[k,s,i]=(more ? quals[k,s,i] "," : "") substr($i,cut+1)
+        }
+        calls[k,s,i]=(more ? calls[k,s,i] "," : "") call
     }
 }
 END { flush() }

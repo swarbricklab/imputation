@@ -52,6 +52,33 @@ chrX 9 p_x_only A G . PASS . GT 1 0/1
 chrY 12 p_y_only A T . PASS . GT 1 .
 chrM 23 p_mt_only T A . PASS . GT 0 1
 """
+# The same records as genotyping writes them with a quality for each call.
+QUALITIES = {
+    "p_typed": (50, 13),
+    "p_withheld": (9, None),
+    "p_first": (31, 50),
+    "p_second": (20, None),
+    "p_auto_only": (42, 50),
+    "p_x_only": (50, 17),
+    "p_y_only": (33, None),
+    "p_mt_only": (50, 8),
+}
+
+
+def with_qualities(text):
+    lines = []
+    for line in text.splitlines():
+        fields = line.split(" ")
+        if line == GT:
+            line += '\n##FORMAT=<ID=GQ,Number=1,Type=Integer,Description="Genotype quality">'
+        elif fields[0].startswith("chr"):
+            quals = ("." if q is None else q for q in QUALITIES[fields[2]])
+            calls = (f"{call}:{q}" for call, q in zip(fields[9:], quals))
+            line = " ".join([*fields[:8], "GT:GQ", *calls])
+        lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
 EXONS = "1 0 20 1\nX 0 20 1\nY 0 20 1\nchrM 0 30 1\n"
 NAMES = ["1", "X", "Y"]
 
@@ -69,13 +96,11 @@ def run(*args):
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
-@pytest.fixture(scope="module")
-def wide(tmp_path_factory):
-    d = tmp_path_factory.mktemp("wide")
+def build_wide(d, measured):
     model, raw = d / "model.vcf.gz", d / "raw.vcf.gz"
     run("bcftools", "view", "-Oz", "-o", str(model), str(write(d / "m.vcf", MODEL)))
     run("bcftools", "index", str(model))
-    run("bcftools", "view", "-Oz", "-o", str(raw), str(write(d / "r.vcf", MEASURED)))
+    run("bcftools", "view", "-Oz", "-o", str(raw), str(write(d / "r.vcf", measured)))
     run("bcftools", "index", "-t", str(raw))
     write(d / "expected.tsv", "sample_id a b modeled\nA x x true\nB x x true\nC x x false\n")
     write(d / "chr2int", "\n".join(f"chr{n} {n}" for n in NAMES))
@@ -91,6 +116,25 @@ def wide(tmp_path_factory):
     outputs = [out, d / "wide.vcf.gz.csi", d / "identity.tsv", 2]
     run("bash", str(SCRIPTS / "wide_parent.sh"), *map(str, inputs + outputs))
     return out
+
+
+@pytest.fixture(scope="module")
+def wide(tmp_path_factory):
+    return build_wide(tmp_path_factory.mktemp("wide"), MEASURED)
+
+
+@pytest.fixture(scope="module")
+def wide_with_quality(tmp_path_factory):
+    return build_wide(tmp_path_factory.mktemp("wide_gq"), with_qualities(MEASURED))
+
+
+def sample_tags(vcf, tags):
+    """{(chrom, pos, alt): {sample: tag values}} of a VCF, a missing tag as "."."""
+    fmt = "%CHROM\t%POS\t%ALT[\t%SAMPLE=" + "=".join(f"%{tag}" for tag in tags) + "]\n"
+    recs = {}
+    for c, p, a, *samples in (line.split("\t") for line in run("bcftools", "query", "-f", fmt, str(vcf)).splitlines()):
+        recs[(c, int(p), a)] = {s.split("=")[0]: tuple(s.split("=")[1:]) for s in samples}
+    return recs
 
 
 def records(vcf, *view):
@@ -187,3 +231,51 @@ def test_exon_view_keeps_records_by_class(wide):
         ("chrX", 9, "G"),  # measured only on chrX
     }  # out: imputed failing (7; 8 also measured), measured only on chr1, chrY
     # and chrM, and the record outside the exons (31)
+
+
+def test_quality_travels_with_each_measured_call(wide_with_quality):
+    tags = sample_tags(wide_with_quality, ("GT", "MGT", "MGQ"))
+    # Typed: the model's GT stays, and each array's probe call has its quality.
+    assert tags[("chr1", 5, "T")] == {"B": ("0|1", "0/1", "13"), "A": ("0|0", "1/1", "50")}
+    # A probe kept out of phasing: no quality where it made no call.
+    assert tags[("chr1", 8, "T")] == {"B": ("0|1", "./.", "."), "A": ("0|0", "0/1", "9")}
+    # Two probes at one allele: one quality per probe, in MEASURED_PROBE order.
+    assert tags[("chr1", 9, "G")] == {"B": ("0|1", "1/1,./.", "50,."), "A": ("0|0", "0/1,0/0", "31,20")}
+    # No probe at an imputed record: no call and no quality.
+    assert tags[("chr1", 6, "G")] == {"B": ("0|1", ".", "."), "A": ("0|0", ".", ".")}
+
+
+def test_measured_only_records_keep_their_quality_under_both_tags(wide_with_quality):
+    tags = sample_tags(wide_with_quality, ("GT", "GQ", "MGT", "MGQ"))
+    assert tags[("chr1", 10, "C")] == {"B": ("0/0", "50", "0/0", "50"), "A": ("0/1", "42", "0/1", "42")}
+    assert tags[("chrX", 9, "G")] == {"B": ("0/1", "17", "0/1", "17"), "A": ("1", "50", "1", "50")}
+    assert tags[("chrY", 12, "T")] == {"B": (".", ".", ".", "."), "A": ("1", "33", "1", "33")}
+    # GQ is the quality of GT, so a modeled record has none.
+    assert {s[1] for s in tags[("chr1", 5, "T")].values()} == {"."}
+
+
+def test_quality_changes_no_record_and_no_call(wide, wide_with_quality):
+    assert records(wide_with_quality) == records(wide)
+
+
+def test_no_quality_tag_without_quality_in_the_measured_file(wide):
+    header = run("bcftools", "view", "-h", str(wide))
+    assert "ID=MGT," in header
+    assert "ID=MGQ," not in header and "ID=GQ," not in header
+
+
+def test_the_guides_floor_on_quality_sets_only_probe_led_calls_missing(wide_with_quality, tmp_path):
+    plugins = subprocess.run(["bcftools", "plugin", "-l"], capture_output=True, text=True).stdout
+    if "setGT" not in plugins:
+        pytest.skip("the bcftools setGT plugin is not available")
+    guide = (REPO / "docs" / "PANEL_FILTERS.md").read_text()
+    expression = re.search(r"\+setGT in\.vcf\.gz -- -t q -n \. -i '(IMPUTED=0 & FMT/MGQ<20)'", guide).group(1)
+    out = tmp_path / "floored.vcf"
+    run("bcftools", "+setGT", str(wide_with_quality), "-Ov", "-o", str(out), "--", "-t", "q", "-n", ".", "-i", expression)
+    before, after = (sample_tags(v, ("GT",)) for v in (wide_with_quality, out))
+    changed = {(k, s): after[k][s][0] for k in before for s in before[k] if after[k][s] != before[k][s]}
+    assert changed == {
+        (("chr1", 5, "T"), "B"): "./.",  # typed, quality 13
+        (("chrX", 9, "G"), "B"): "./.",  # measured only, quality 17
+        (("chrM", 23, "A"), "B"): ".",  # measured only and haploid, quality 8
+    }  # unchanged: the model's call where a withheld probe has quality 9 (chr1:8)
