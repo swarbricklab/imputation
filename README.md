@@ -14,7 +14,7 @@ them for single-cell demultiplexing by quality-controlling the calls and
 
 It contains two workflows that run in sequence:
 
-1. **QC** (`Snakefile_qc`, `rules/qc.smk`) — filters samples (missingness),
+1. **QC** (`Snakefile_qc`, `rules/qc.smk`) — flags sample missingness,
    flags related samples, checks reported sex, and assigns ancestry by
    comparison against a 1000 Genomes reference.
 2. **Imputation** (`Snakefile_imputation`, `rules/imputation.smk`) — matches measured
@@ -56,7 +56,8 @@ assign cells to donors in multiplexed 10x Chromium pools.
     `deps.reference_arrays`.
   - `derived_sample_metadata.csv` — per-sample sex, inferred ancestry, kinship
     group and genotyping call rate.
-- **Imputation**: imputed, filtered SNP profiles ready for Demuxafy.
+- **Imputation** writes indexed `imputed_wide.hg38.vcf.gz` and `imputed_filtered.hg38.vcf.gz`. The wide parent includes every modeled allele and measured-only alleles on the selected autosomes, X, Y and mitochondrial chromosomes. Where the ordered REF and ALT match, the parent takes the modeled record and retains its GP and DS. Every exact measured allele carries `MEASURED`, `MEASURED_PROBE` and the corresponding raw per-sample genotypes in `FORMAT/MGT`. A modeled overlap retains its modeled GT, GP and DS. An unmatched measured record carries `MEASURED_ONLY`, including its original GT, missing calls and ploidy. Repeated raw-only alleles retain one row per probe, with that probe’s ID, GT, AC/AN and MGT. On a modeled overlap the single model record lists every matching probe and its MGT in producer order. Measured multiallelic records retain their ordered ALT list and original GT indices. The native Minimac4 1.0.2 model and its M3VCF reference represent biallelic variants. [Minimac4 source](https://github.com/statgen/Minimac4/blob/v1.0.2/src/HaplotypeSet.cpp#L886-L892) · [M3VCF reference converter](https://github.com/Santy-8128/Minimac3/blob/master/src/HaplotypeSet.cpp#L1267-L1271). An exon overlap sets `EXON=1`. The child, `imputed_filtered.hg38.vcf.gz`, selects biallelic SNPs with `EXON=1 && ((IMPUTED=0 && MEASURED_ONLY=0) || (IMPUTED=1 && MAF >= post_maf && R2 > post_r2) || (MEASURED_ONLY=1 && CHROM=="chrX"))`. By class of record it keeps typed records (the probe entered phasing, so Minimac writes no `IMPUTED`) at any MAF and R2, since a probe measured them (their `GT`, `DS` and `GP` are Minimac's call at a site it was given; the probe's own call is in `MGT`, and where the probe made no call, which `MGT` writes as `./.`, phasing filled the genotype in); imputed records that pass both floors, including a record a probe also measured (`MEASURED=1` does not admit a record by itself, and the probe's call stays in `MGT`); and measured-only records on chrX, which no model covers. Measured-only records on autosomes, chrY and chrM stay in the wide file. The child is written in the contig order of `refs.hg38_chr_fai`, with that file's contig lines in its header. The parent hash, size, sample count and record count are in `qc/run.json`.
+- `low_call_rate` in the per-array QC metadata reports whether the fraction of missing calls exceeds `indiv_missingness_mind`. The default retains these arrays. Use `remove_low_call_rate_arrays: true` for the historical removal policy. An array whose sex the genotyping module's APT could not call has its chrX calls outside the pseudoautosomal regions written as missing, about two points of missingness on the UK Biobank array, so it can pass the threshold for that reason; genotyping's `n_x_nonpar_called_raw` tells the two cases apart.
 
 ### QC reports
 
@@ -77,7 +78,7 @@ names:
 | Imputation | `vcftools/cohort_het.het`, `filter_het/cohort_het_failed.inds` | Heterozygosity per array, and the arrays more than 3 SD from their ancestry group's mean rate. With `het_remove_outliers: false` they are listed here and kept in the VCF |
 | Imputation | `minimac4/cohort.info.gz` | Minimac's per-site accuracy and frequency, its `.info` files joined over the chromosomes |
 | QC, Imputation | `run.json` | The run record of each workflow: a digest of every input, each tool's version, the parameters read, and a digest and row count of each kept table and delivered file. `run_id` is a digest of the inputs, tools and parameters. The module's commit is read when the record is written, so a move of the module's pin that changes no rule and no script plans nothing over a finished run. A pin move that changes a script plans the rules that run it, and a rule that keeps a report reads temporary files of Eagle or Minimac, so those tools are planned with it: where the change alters no output, run `snakemake --touch` over the finished run first |
-| Imputation | `run_header.txt` | The header lines given to the delivered VCF, `##imputation_run_id` among them. Kept so that writing the record again does not plan the VCF again |
+| Imputation | `run_header.txt` | The header lines given to both delivered VCFs, `##imputation_run_id` among them. Kept so that writing the record again does not plan the wide file again. The exon view takes the line from the run that writes it, so after a change of `post_maf`, `post_r2` or `refs.hg38_chr_fai` alone the view carries the new id and the wide file the id it was written with |
 
 The imputation reports retain results for the single `cohort` batch. `phasing_population_members.tsv` maps the target IIDs to the population codes in `phasing_populations.tsv`. `phasing_reference_tests.tsv.gz` and `phasing_site_selection.tsv.gz` give the reference population counts, HWE, missingness and overlapping rejection reasons. Per chromosome, `phasing_allele_match.tsv.gz` records the original probe ID and its allele match to the phasing reference, and `phasing_outcomes.tsv.gz` records the result for each measured probe in Eagle. `arrays.imputation.phasing.tsv` and `site_funnel.imputation.tsv` retain the actual sample order and stage counts. The original probe coordinates and calls come from the producer's hg38 VCF. The retired module liftover and allele-harmonization reports are replaced by these ordered-allele checks.
 
@@ -154,7 +155,7 @@ public version:
 |------|------|---------|
 | VCF manipulation | `bcftools` | 1.10.2 |
 | QC, ancestry, format conversion | `plink` / `plink2` | 1.90b6.21 / 2.00a3.7 |
-| Heterozygosity, site filtering | `vcftools` | 0.1.16 |
+| Heterozygosity | `vcftools` | 0.1.16 |
 | Phasing | `Eagle` | 2.4.1 |
 | Imputation | `Minimac4` | 1.0.2 |
 | Het filter + ancestry-PCA plotting (R scripts) | `R` (`r-base`) | 4.3 |
@@ -260,10 +261,11 @@ others, so a config without them runs as before:
 A shorter `chromosomes` list makes a smaller run, for a test or a first look.
 The measured calls are read for the listed autosomes only, so site selection,
 each array's heterozygosity rate, phasing and imputation see those autosomes
-alone, and the heterozygosity rate differs from a full run's. chrX and chrY
-are not imputed. Their records are copied from `deps.input_vcf` whatever the
-list holds, so a run with `chromosomes: [20, 21, 22]` writes chr20, chr21 and
-chr22 and the same chrX and chrY records as a full run.
+alone, and the heterozygosity rate differs from a full run's. chrX, chrY and
+chrM are not imputed. Their records are copied into the wide file from
+`deps.input_vcf` whatever the list holds, so a run with
+`chromosomes: [20, 21, 22]` writes chr20, chr21 and chr22 and the same chrX,
+chrY and chrM records as a full run.
 
 Set `chromosomes` in a config file. Snakemake 7 reads a value given with
 `--config` as text, so `--config 'params={chromosomes: [21, 22]}'` stops at start

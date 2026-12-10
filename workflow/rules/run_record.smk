@@ -118,7 +118,6 @@ else:
         "eagle",
         "minimac4",
         "bcftools_biocontainer",
-        "vcftools",
     ]
 
 
@@ -133,7 +132,6 @@ probe_tools = {
     "het": ["Rscript", "vcftools"],
     "eagle": ["eagle"],
     "minimac4": ["minimac4"],
-    "vcftools": ["vcftools", "bgzip"],
 }
 local_images = {
     role: parse_uri(config["containers"][role]).uri_path

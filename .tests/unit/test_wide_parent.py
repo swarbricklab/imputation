@@ -1,0 +1,189 @@
+"""wide_parent.sh and the exon view of rule exon_view on a few records.
+
+The model VCF holds samples B, A on integer chromosome names, as Minimac's
+output does after restore_vcf_header; the measured VCF holds A, B on chr
+names. Each record below is one class the wide file and the view must
+handle (comments give the class).
+"""
+
+import re
+import shutil
+import subprocess
+
+import pytest
+from conftest import REPO, SCRIPTS
+
+pytestmark = pytest.mark.skipif(
+    not all(shutil.which(tool) for tool in ("bcftools", "bgzip", "tabix")),
+    reason="needs bcftools, bgzip and tabix on PATH",
+)
+
+GT = '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">'
+MODEL = f"""##fileformat=VCFv4.2
+##contig=<ID=1,length=200>
+##contig=<ID=X,length=200>
+##INFO=<ID=TYPED,Number=0,Type=Flag,Description="Typed">
+##INFO=<ID=IMPUTED,Number=0,Type=Flag,Description="Imputed">
+##INFO=<ID=MAF,Number=1,Type=Float,Description="MAF">
+##INFO=<ID=R2,Number=1,Type=Float,Description="R2">
+{GT}
+#CHROM POS ID REF ALT QUAL FILTER INFO FORMAT B A
+1 5 typed A T . PASS TYPED;MAF=0.001;R2=0.3 GT 0|1 0|0
+1 6 imp_pass C G . PASS IMPUTED;MAF=0.2;R2=0.9 GT 0|1 0|0
+1 7 imp_fail C G . PASS IMPUTED;MAF=0.2;R2=0.3 GT 0|1 0|0
+1 8 withheld C T . PASS IMPUTED;MAF=0.005;R2=0.5 GT 0|1 0|0
+1 9 two_probes A G . PASS IMPUTED;MAF=0.3;R2=0.95 GT 0|1 0|0
+1 10 model_at_10 A T . PASS IMPUTED;MAF=0.3;R2=0.95 GT 0|1 0|0
+1 31 intron C G . PASS IMPUTED;MAF=0.3;R2=0.95 GT 0|1 0|0
+"""
+MEASURED = f"""##fileformat=VCFv4.2
+##contig=<ID=chr1,length=200>
+##contig=<ID=chrX,length=200>
+##contig=<ID=chrY,length=200>
+##contig=<ID=chrM,length=200>
+{GT}
+#CHROM POS ID REF ALT QUAL FILTER INFO FORMAT A B
+chr1 5 p_typed A T . PASS . GT 1/1 0/1
+chr1 8 p_withheld C T . PASS . GT 0/1 ./.
+chr1 9 p_first A G . PASS . GT 0/1 1/1
+chr1 9 p_second A G . PASS . GT 0/0 ./.
+chr1 10 p_auto_only A C . PASS . GT 0/1 0/0
+chrX 9 p_x_only A G . PASS . GT 1 0/1
+chrY 12 p_y_only A T . PASS . GT 1 .
+chrM 23 p_mt_only T A . PASS . GT 0 1
+"""
+EXONS = "1 0 20 1\nX 0 20 1\nY 0 20 1\nchrM 0 30 1\n"
+NAMES = ["1", "X", "Y"]
+
+
+def write(path, text):
+    """Write text with the spaces of every line but ## header lines as tabs."""
+    lines = [
+        line if line.startswith("##") else line.replace(" ", "\t") for line in text.splitlines()
+    ]
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def run(*args):
+    return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+
+
+@pytest.fixture(scope="module")
+def wide(tmp_path_factory):
+    d = tmp_path_factory.mktemp("wide")
+    model, raw = d / "model.vcf.gz", d / "raw.vcf.gz"
+    run("bcftools", "view", "-Oz", "-o", str(model), str(write(d / "m.vcf", MODEL)))
+    run("bcftools", "index", str(model))
+    run("bcftools", "view", "-Oz", "-o", str(raw), str(write(d / "r.vcf", MEASURED)))
+    run("bcftools", "index", "-t", str(raw))
+    write(d / "expected.tsv", "sample_id a b modeled\nA x x true\nB x x true\nC x x false\n")
+    write(d / "chr2int", "\n".join(f"chr{n} {n}" for n in NAMES))
+    write(d / "int2chr", "\n".join(f"{n} chr{n}" for n in NAMES))
+    write(d / "exons.bed", EXONS)
+    run("bgzip", "-f", str(d / "exons.bed"))
+    run("tabix", "-p", "bed", str(d / "exons.bed.gz"))
+    (d / "exon.hdr").write_text('##INFO=<ID=EXON,Number=1,Type=Integer,Description="Exon">\n')
+    (d / "provenance.hdr").write_text("##imputation_run_id=test\n")
+    out = d / "wide.vcf.gz"
+    inputs = [model, raw, f"{raw}.tbi", d / "expected.tsv", "chr1,chrX,chrY,chrM"]
+    inputs += [d / n for n in ("chr2int", "int2chr", "exons.bed.gz", "exon.hdr", "provenance.hdr")]
+    outputs = [out, d / "wide.vcf.gz.csi", d / "identity.tsv", 2]
+    run("bash", str(SCRIPTS / "wide_parent.sh"), *map(str, inputs + outputs))
+    return out
+
+
+def records(vcf, *view):
+    """{(chrom, pos, alt): fields} of a VCF, optionally through bcftools view."""
+    source, data = str(vcf), None
+    if view:
+        source = "-"
+        data = subprocess.run(
+            ["bcftools", "view", *view, str(vcf)], check=True, capture_output=True
+        ).stdout
+    fmt = (
+        "%CHROM\t%POS\t%ALT\t%ID\t%TYPED\t%IMPUTED\t%MEASURED\t%MEASURED_ONLY\t%MEASURED_PROBE\t%EXON"
+        "[\t%SAMPLE=%GT=%MGT]\n"
+    )
+    query = ["bcftools", "query", "-f", fmt, source]
+    out = subprocess.run(query, input=data, check=True, capture_output=True).stdout.decode()
+    keys = "id typed imputed measured only probe exon B A".split()
+    recs = {}
+    for c, p, a, *rest in (line.split("\t") for line in out.splitlines()):
+        r = dict(zip(keys, rest))
+        for flag in ("typed", "imputed", "measured", "only"):
+            r[flag] = "1" if r[flag] == "1" else "0"  # an absent flag prints "."
+        recs[(c, int(p), a)] = r
+    return recs
+
+
+def test_typed_record_carries_each_samples_measured_call(wide):
+    r = records(wide)[("chr1", 5, "T")]
+    assert (r["typed"], r["imputed"], r["measured"], r["only"]) == tuple("1010")
+    assert r["probe"] == "p_typed"
+    # Model order B, A; measured A=1/1, B=0/1; the model's GT stays.
+    assert (r["B"], r["A"]) == ("B=0|1=0/1", "A=0|0=1/1")
+
+
+def test_imputed_records_without_a_probe(wide):
+    recs = records(wide)
+    for pos in (6, 7):
+        r = recs[("chr1", pos, "G")]
+        assert (r["imputed"], r["measured"], r["probe"], r["A"]) == ("1", "0", ".", "A=0|0=.")
+
+
+def test_imputed_record_a_withheld_probe_measured(wide):
+    r = records(wide)[("chr1", 8, "T")]
+    assert (r["imputed"], r["measured"], r["only"], r["probe"]) == ("1", "1", "0", "p_withheld")
+    assert (r["B"], r["A"]) == ("B=0|1=./.", "A=0|0=0/1")
+
+
+def test_two_probes_at_one_allele_make_one_record(wide):
+    recs = records(wide)
+    assert [k for k in recs if k[:2] == ("chr1", 9)] == [("chr1", 9, "G")]
+    r = recs[("chr1", 9, "G")]
+    assert r["probe"] == "p_first,p_second"
+    assert (r["B"], r["A"]) == ("B=0|1=1/1,./.", "A=0|0=0/1,0/0")
+
+
+def test_measured_only_records(wide):
+    recs = records(wide)
+    for key, probe in [
+        (("chr1", 10, "C"), "p_auto_only"),
+        (("chrX", 9, "G"), "p_x_only"),
+        (("chrY", 12, "T"), "p_y_only"),
+        (("chrM", 23, "A"), "p_mt_only"),
+    ]:
+        r = recs[key]
+        assert (r["imputed"], r["measured"], r["only"], r["probe"]) == ("0", "1", "1", probe), key
+    assert recs[("chr1", 10, "T")]["only"] == "0"
+    assert recs[("chrX", 9, "G")]["A"] == "A=1=1"
+
+
+def test_exon_tag_follows_the_bed(wide):
+    recs = records(wide)
+    assert recs[("chr1", 31, "G")]["exon"] == "."
+    assert {k for k, r in recs.items() if r["exon"] != "1"} == {("chr1", 31, "G")}
+
+
+def exon_view_expression():
+    text = (REPO / "workflow" / "rules" / "wide.smk").read_text()
+    rule = re.search(r"^rule exon_view:\n(.*?)(?=^rule |\Z)", text, re.S | re.M)
+    found = rule and re.search(r"bcftools view[^\n]*\n?[^']*-i '([^']+)'", rule.group(1))
+    if not found:
+        pytest.fail(
+            "no -i '...' expression in the bcftools view of rule exon_view in workflow/rules/wide.smk"
+        )
+    return found.group(1).replace("{params.maf}", "0.01").replace("{params.r2}", "0.8")
+
+
+def test_exon_view_keeps_records_by_class(wide):
+    kept = set(records(wide, "-m2", "-M2", "-v", "snps", "-i", exon_view_expression(), "-Ov"))
+    assert kept == {
+        ("chr1", 5, "T"),  # typed, at any MAF and R2
+        ("chr1", 6, "G"),  # imputed, passes both floors
+        ("chr1", 9, "G"),  # imputed and measured, passes
+        ("chr1", 10, "T"),  # imputed, passes
+        ("chrX", 9, "G"),  # measured only on chrX
+    }  # out: imputed failing (7; 8 also measured), measured only on chr1, chrY
+    # and chrM, and the record outside the exons (31)

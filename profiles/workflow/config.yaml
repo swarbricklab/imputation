@@ -73,7 +73,7 @@ set-resources:
   annotate_haplotype_stats:
     disk_mb: 1024
   combine_vcfs_ancestry:
-    threads: 2
+    threads: 3
     runtime: 90
     mem: "16GB"
   # QC reports (rules/imputation_reports.smk). keep_minimac_info joins and
