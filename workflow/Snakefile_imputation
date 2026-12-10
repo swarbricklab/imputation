@@ -28,8 +28,13 @@ ancestry_subsets = psam["Provided_Ancestry"].unique().tolist()
 
 include: "rules/common.smk"
 include: "rules/imputation.smk"
+include: "rules/imputation_reports.smk"
 
 
 rule all:
     input:
         final=out_dir / "imputed_filtered.hg38.vcf.gz",
+        reports=expand(rules.keep_imputation_reports.output, ancestry=ancestry_subsets),
+        minimac_info=expand(
+            rules.keep_minimac_info.output.info, ancestry=ancestry_subsets
+        ),
