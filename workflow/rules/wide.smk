@@ -1,16 +1,23 @@
 rule exon_intervals:
     input:
-        config["refs"]["bed"],
+        bed=config["refs"]["bed"],
+        map=config["refs"]["int2chr"],
     output:
         bed=temp(out_dir / "wide/exons.bed.gz"),
         index=temp(out_dir / "wide/exons.bed.gz.tbi"),
+        chr_bed=temp(out_dir / "wide/exons.chr.bed.gz"),
+        chr_index=temp(out_dir / "wide/exons.chr.bed.gz.tbi"),
         header=temp(out_dir / "wide/exon.hdr"),
     container:
         config["containers"]["bcftools_biocontainer"]
     shell:
         """
-        awk 'BEGIN{{OFS="\\t"}} !/^#/ && NF>=3 {{c=$1; sub(/^chr/,"",c); if(c=="M" || c=="MT") c="chrM"; print c,$2,$3}}' {input:q} | LC_ALL=C sort -k1,1 -k2,2n -k3,3n | awk 'BEGIN{{OFS="\\t"}} NR==1 {{c=$1;s=$2;e=$3;next}} $1==c && $2<=e {{if($3>e)e=$3;next}} {{print c,s,e,1;c=$1;s=$2;e=$3}} END{{if(NR)print c,s,e,1}}' | bgzip -c >{output.bed:q}
+        awk 'BEGIN{{OFS="\\t"}} !/^#/ && NF>=3 {{c=$1; sub(/^chr/,"",c); if(c=="M" || c=="MT") c="chrM"; print c,$2,$3}}' {input.bed:q} | LC_ALL=C sort -k1,1 -k2,2n -k3,3n | awk 'BEGIN{{OFS="\\t"}} NR==1 {{c=$1;s=$2;e=$3;next}} $1==c && $2<=e {{if($3>e)e=$3;next}} {{print c,s,e,1;c=$1;s=$2;e=$3}} END{{if(NR)print c,s,e,1}}' | bgzip -c >{output.bed:q}
         tabix -p bed {output.bed:q}
+        # The same intervals under the wide file's contig names, for exon_view to
+        # read by index.
+        bgzip -dc {output.bed:q} | awk 'BEGIN{{OFS="\\t"}} NR==FNR {{name[$1]=$2; next}} $1 in name {{$1=name[$1]}} {{print}}' {input.map:q} - | bgzip -c >{output.chr_bed:q}
+        tabix -p bed {output.chr_bed:q}
         echo '##INFO=<ID=EXON,Number=1,Type=Integer,Description="Overlaps the configured exon intervals">' >{output.header:q}
         """
 
@@ -59,6 +66,8 @@ rule exon_view:
     input:
         vcf=rules.wide_imputation_parent.output.vcf,
         index=rules.wide_imputation_parent.output.index,
+        regions=rules.exon_intervals.output.chr_bed,
+        regions_index=rules.exon_intervals.output.chr_index,
         fai=config["refs"]["hg38_chr_fai"],
         provenance=rules.input_run_identity.output.header,
     output:
@@ -90,9 +99,11 @@ rule exon_view:
         """
         tmp=$(mktemp -d "$(dirname {output.vcf:q})/.exon-view.XXXXXXXX")
         trap 'rm -rf "$tmp"' EXIT
-        bcftools view --no-version --threads $(({threads} - 1)) -m2 -M2 -v snps \
+        # Reader threads slow bcftools' jump to each exon interval, so the threads
+        # compress the view in a second bcftools instead.
+        bcftools view --no-version -R {input.regions:q} -m2 -M2 -v snps \
             -i 'EXON=1 && ((IMPUTED=0 && MEASURED_ONLY=0) || (IMPUTED=1 && MAF >= {params.maf} && R2 > {params.r2}) || (MEASURED_ONLY=1 && CHROM=="chrX"))' \
-            {input.vcf:q} -Oz -o "$tmp/view.vcf.gz"
+            {input.vcf:q} -Ou | bcftools view --no-version --threads $(({threads} - 1)) -Oz -o "$tmp/view.vcf.gz"
         bcftools view --no-version -h "$tmp/view.vcf.gz" | grep -v '^##contig=' \
             | awk -v hdr={input.provenance:q} '/^##(reference|phasing|imputation_run_id)=/ {{next}} /^#CHROM/ {{while ((getline h < hdr) > 0) print h}} {{print}}' >"$tmp/header"
         bcftools reheader -h "$tmp/header" --fai {input.fai:q} -o "$tmp/ordered.vcf.gz" "$tmp/view.vcf.gz"
