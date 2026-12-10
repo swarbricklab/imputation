@@ -27,7 +27,8 @@ def select(stream, output, manifest, ledger, missing, hwe, minimum, denominator,
                 output.write(line)
                 continue
             fields = line.rstrip("\n").split("\t", 8)
-            tags = dict(item.split("=", 1) for item in fields[7].split(";") if "=" in item)
+            info = fields[7].split(";")
+            tags = dict(item.split("=", 1) for item in info if "=" in item)
             fractions = {g: (populations[g] - int(tags.get("NS_" + g, 0))) / populations[g] for g in ("ALL", "REFERENCE")}
             failed = []
             for g, label in tested.items():
@@ -45,6 +46,11 @@ def select(stream, output, manifest, ledger, missing, hwe, minimum, denominator,
             ref_ac = int(tags.get("AC_REFERENCE", 0))
             ref_an = int(tags.get("AN_REFERENCE", 0))
             reasons = []
+            # Genotyping flags a probe set it recovered by OTV recall. Its calls
+            # disagree with sequencing at about one in five sequenced variants,
+            # so it stays out of phasing and reaches the wide file as measured.
+            if "OTV_RECALLED" in info:
+                reasons.append("otv_recalled")
             if fractions[denominator] >= missing:
                 reasons.append("missing")
             if failed:

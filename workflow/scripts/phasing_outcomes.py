@@ -43,7 +43,13 @@ def per_chromosome(offered, phased, match, output, order, counts):
     Path(counts).write_text("\t".join(map(str, (read, exact, len(input_keys), kept, len(phased_keys)))) + "\n")
 
 
-def cohort(orders, counts, minimac, psam, mapping, sample_output, funnel):
+def withheld_otv(selection):
+    """Count records site selection withheld because genotyping recovered the probe by OTV recall."""
+    with gzip.open(selection, "rt") as stream:
+        return sum("otv_recalled" in row["decision"].split(",") for row in csv.DictReader(stream, delimiter="\t"))
+
+
+def cohort(orders, counts, minimac, psam, mapping, sample_output, funnel, selection=None):
     order = Path(orders[0]).read_text().splitlines()
     if any(Path(p).read_text().splitlines() != order for p in orders[1:]):
         raise ValueError("Eagle chromosomes have inconsistent sample order")
@@ -60,7 +66,11 @@ def cohort(orders, counts, minimac, psam, mapping, sample_output, funnel):
             writer.writerow((array, group, col))
     totals = [sum(v) for v in zip(*(map(int, Path(p).read_text().split()) for p in counts))]
     read, exact, selected, kept, phased = totals
-    rows = [("measured_allele_match", read, exact), ("select_common_sites",exact,selected),
+    otv = withheld_otv(selection) if selection else 0
+    # The step appears only when a probe was withheld, so a producer VCF
+    # without the flag gives the same funnel as before.
+    withheld = [("withhold_otv_recalled", exact, exact - otv)] if otv else []
+    rows = [("measured_allele_match", read, exact), *withheld, ("select_common_sites", exact - otv, selected),
             ("eagle_prephasing",selected,phased), ("minimac_imputation",phased,int(Path(minimac).read_text()))]
     with open(funnel, "w") as out:
         writer = csv.writer(out, delimiter="\t", lineterminator="\n")
@@ -75,4 +85,5 @@ if __name__ == "__main__":
                        snakemake.output.sites, snakemake.output.order, snakemake.output.counts)
     else:
         cohort(snakemake.input.orders, snakemake.input.counts, snakemake.input.minimac,
-               snakemake.input.psam, snakemake.input.mapping, snakemake.output.samples, snakemake.output.funnel)
+               snakemake.input.psam, snakemake.input.mapping, snakemake.output.samples, snakemake.output.funnel,
+               snakemake.input.selection)

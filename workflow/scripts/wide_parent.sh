@@ -23,19 +23,29 @@ cmp "$tmp/modeled.sorted" "$tmp/expected.sorted"
 bcftools view -S "$tmp/order" -r "$regions" "$raw##idx##$raw_index" -Ou |
     bcftools annotate --no-version --rename-chrs "$chr2int" -Ob -o "$tmp/raw.bcf"
 bcftools index "$tmp/raw.bcf"
+bcftools view --no-version -h "$tmp/raw.bcf" >"$tmp/raw.header"
+# Genotyping flags probe sets it recovered by OTV recall. Measured-only records
+# keep the flag with their native INFO; a modeled record gets it when every one
+# of its matching probes carries it, and otherwise lists only the unflagged
+# probes. Without the flag nothing changes.
+columns=INFO/MEASURED,INFO/MEASURED_PROBE,FORMAT/MGT
+otv=0 otv_field=
+if grep -q '^##INFO=<ID=OTV_RECALLED,' "$tmp/raw.header"; then
+    otv=1 otv_field='\t%INFO/OTV_RECALLED'
+    columns=$columns,INFO/OTV_RECALLED
+fi
 # This small annotation contains all raw measurements per exact ordered
 # allele, including multiple probes, discordant GTs, and missing GTs.
 {
-    bcftools view --no-version -h "$tmp/raw.bcf" |
-        awk '/^##fileformat=|^##contig=/{print}
+    awk '/^##fileformat=|^##contig=|^##INFO=<ID=OTV_RECALLED,/{print}
             /^#CHROM/ {
                 print "##INFO=<ID=MEASURED,Number=0,Type=Flag,Description=\"Exact allele present in the measured genotype VCF\">"
                 print "##INFO=<ID=MEASURED_PROBE,Number=.,Type=String,Description=\"Producer probe IDs in MGT order\">"
                 print "##FORMAT=<ID=MGT,Number=.,Type=String,Description=\"Original producer GT strings in MEASURED_PROBE order\">"
                 print
-            }'
-    bcftools query -f '%CHROM\t%POS\t%ID\t%REF\t%ALT[\t%GT]\n' "$tmp/raw.bcf" |
-        awk -f "$(dirname "$0")/measured_genotypes.awk"
+            }' "$tmp/raw.header"
+    bcftools query -f '%CHROM\t%POS\t%ID\t%REF\t%ALT'"$otv_field"'[\t%GT]\n' "$tmp/raw.bcf" |
+        awk -v otv="$otv" -f "$(dirname "$0")/measured_genotypes.awk"
 } | bcftools view --no-version -Ob -o "$tmp/measured_annotation.bcf"
 bcftools index "$tmp/measured_annotation.bcf"
 
@@ -45,7 +55,6 @@ bcftools isec -c none -n=1 -w1 "$tmp/raw.bcf" "$model" -Ov |
     awk -f "$(dirname "$0")/mark_measured_only.awk" |
     bcftools view --no-version -Ob -o "$tmp/measured.bcf"
 bcftools index "$tmp/measured.bcf"
-columns=INFO/MEASURED,INFO/MEASURED_PROBE,FORMAT/MGT
 
 # Annotate the small modeled/measured intersection. Its GT, GP and DS
 # remain modeled, including where the raw call was missing.
