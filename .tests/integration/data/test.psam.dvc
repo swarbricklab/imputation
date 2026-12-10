@@ -1,13 +1,12 @@
-md5: 31e2ac43479a0c864df781fcf86912f0
+md5: 30f269259911ee5683059d438f2e0be0
 frozen: true
 deps:
-- path: test/results/test.psam
+- path: .tests/integration/results/test.psam
   repo:
     url: git@github.com:swarbricklab/genotyping.git
-    rev_lock: 4c11e73981ec902d1a1fd04974d283974b7c44da
-    rev: main
+    rev_lock: d50a50a79eb2b912b52d1ccfa19a68079edc88f2
 outs:
-- md5: 509dbb08eef897f5418e8f222b92c717
-  size: 116
+- md5: 47aa108a2d99153d907d0136c05ff7e3
+  size: 452
   hash: md5
   path: test.psam

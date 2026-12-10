@@ -1,13 +1,12 @@
-md5: b3eca93f9e40a30a2c4a97b14df871ab
+md5: 0180e9b13dd8c3160bebe55bab1cf0d6
 frozen: true
 deps:
-- path: test/results/test.hg38.vcf.gz
+- path: .tests/integration/results/test.hg38.vcf.gz
   repo:
     url: git@github.com:swarbricklab/genotyping.git
-    rev_lock: 4c11e73981ec902d1a1fd04974d283974b7c44da
-    rev: main
+    rev_lock: d50a50a79eb2b912b52d1ccfa19a68079edc88f2
 outs:
-- md5: 697655abc98ca6e3f327e1bcef651800
-  size: 7221344
+- md5: 4f3dbf98b2606f3070b3cbde3d058242
+  size: 26793865
   hash: md5
   path: test.hg38.vcf.gz

@@ -88,7 +88,7 @@ names:
 
 The imputation reports retain results for the single `cohort` batch. `phasing_population_members.tsv` maps the target IIDs to the population codes in `phasing_populations.tsv`. `phasing_reference_tests.tsv.gz` and `phasing_site_selection.tsv.gz` give the reference population counts, HWE, missingness and overlapping rejection reasons. A probe record the producer flags `OTV_RECALLED` (genotyping's OTV recall recovered the probe set; such calls disagree with sequencing at about one in five sequenced variants) is withheld from phasing with the reason `otv_recalled`, and the funnel then counts it at a step `withhold_otv_recalled` before `select_common_sites`. The record still reaches `imputed_wide.hg38.vcf.gz` as a measured record with the probe's call in `MGT`, and the wide file carries `OTV_RECALLED` in INFO, on a measured-only record and on a modeled record all of whose matching probes are flagged, so a panel builder can filter on it. Where an ordinary probe set measures the same allele, the recalled probe set is not used for it: `phasing_allele_match.tsv.gz` gives it the decision `otv_recalled_duplicate`, so the allele enters phasing from the ordinary probe set, and the modeled record lists only the ordinary probe sets in `MEASURED_PROBE` and `MGT`, without the flag. A producer VCF without the flag gives the same outputs as before. Per chromosome, `phasing_allele_match.tsv.gz` records the original probe ID and its allele match to the phasing reference, and `phasing_outcomes.tsv.gz` records the result for each measured probe in Eagle. `arrays.imputation.phasing.tsv` and `site_funnel.imputation.tsv` retain the actual sample order and stage counts. The original probe coordinates and calls come from the producer's hg38 VCF. The retired module liftover and allele-harmonization reports are replaced by these ordered-allele checks.
 
-The QC workflow's record of a four-array test run follows, abridged, with each
+The QC workflow's record of the module's 20-array test run follows, abridged, with each
 digest cut to its first 12 characters and `"…": "…"` where entries are left out:
 
 ```json
@@ -99,19 +99,19 @@ digest cut to its first 12 characters and `"…": "…"` where entries are left 
   "host_versions": {"numpy": "1.26.3", "pandas": "2.1.4", "python": "3.12.1", "snakemake": "7.32.4"},
   "ignored_keys": [],
   "inputs": {
-    "input_vcf": {"file_sha256": "646dcb13eb06…", "n_bytes": 14023389, "n_records": 775119},
-    "input_psam": {"file_sha256": "e20b7cfe3cec…", "n_bytes": 116, "n_rows": 4},
+    "input_vcf": {"file_sha256": "2c4c25d2d2f1…", "n_bytes": 26751061, "n_records": 805744},
+    "input_psam": {"file_sha256": "193ad3025a33…", "n_bytes": 452, "n_rows": 20},
     "…": "…"
   },
   "module": "imputation",
   "outputs": {
-    "unrelated_sample_ids.txt": {"file_sha256": "859b4e298b9a…", "n_bytes": 25, "n_rows": 4},
+    "unrelated_sample_ids.txt": {"file_sha256": "f0e65c31b5b8…", "n_bytes": 153, "n_rows": 20},
     "…": "…"
   },
   "parameters": {"king_cutoff": 0.0884, "king_duplicate_cutoff": 0.3, "ld_prune": "50 5 0.5", "…": "…"},
-  "run_id": "dd57b26985925378",
+  "run_id": "5a44d97a31feae44",
   "tables": {
-    "arrays.imputation_qc.tsv": {"file_sha256": "2bfe76926bfb…", "n_bytes": 197, "n_rows": 4},
+    "arrays.imputation_qc.tsv": {"file_sha256": "f3904deead81…", "n_bytes": 723, "n_rows": 20},
     "…": "…"
   },
   "tools": {
@@ -294,6 +294,12 @@ is given, so through the driver the flag names the config file again:
 - `.tests/ci/` holds the placeholders for the data-free dry runs of
   `.github/workflows/ci.yml`.
 - `.tests/integration/` holds the DVC-tracked fixture and its expected results.
+  The fixture is four files imported from the genotyping module's own test
+  output (20 arrays, one ancestry group), and `run_test.sh` runs both
+  workflows on them. The expected results are every file that run writes,
+  apart from the two run records and PLINK's sex-check log, which name the
+  commit, the host or the time. After a run,
+  `dvc status .tests/integration/results.dvc` reports whether any file differs.
 - `.tests/unit/` holds pytest tests of the scripts in `workflow/scripts/` and
   of the config schema, with small made-up inputs. CI runs them with
   `pytest -q .tests/unit`.

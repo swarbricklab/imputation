@@ -2,3 +2,9 @@
 # the performance. Learn more at
 # https://dvc.org/doc/user-guide/dvcignore
 .dt/tmp/
+
+# Left out of the expected results of the test run: the run records name the
+# commit that ran, and PLINK's log names the host and the time.
+/.tests/integration/results/post_qc/qc/run.json
+/.tests/integration/results/imputation/qc/run.json
+/.tests/integration/results/post_qc/qc/plink/check_sex.log
