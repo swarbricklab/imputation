@@ -40,6 +40,8 @@ rule prepare_measured_chromosome:
         positions=temp(out_dir / "measured/chr{chr}.positions.tsv"),
         alleles=temp(out_dir / "measured/chr{chr}.ref.tsv"),
         vcf=temp(out_dir / "measured/chr{chr}.input.vcf.gz"),
+    group:
+        "measured"
     container:
         config["containers"]["bcftools"]
     # Phasing reads the calls alone: any other FORMAT field of the measured
@@ -66,6 +68,8 @@ rule measured_chromosome:
     output:
         vcf=temp(out_dir / "measured/chr{chr}.vcf"),
         ledger=out_dir / "qc/chr{chr}.phasing_allele_match.tsv.gz",
+    group:
+        "measured"
     params:
         mode="match",
     script:
@@ -79,6 +83,8 @@ rule combine_measured:
         genome_index=config["refs"]["hg38_int_fa"] + ".fai",
     output:
         vcf=temp(out_dir / "measured/cohort.vcf.gz"),
+    group:
+        "common_sites"
     container:
         config["containers"]["bcftools"]
     shell:

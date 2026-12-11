@@ -42,6 +42,8 @@ rule tag_common_sites:
         groups=rules.phasing_populations.output.groups,
     output:
         temp(out_dir / "common_sites/tagged.vcf.gz"),
+    group:
+        "common_sites"
     container:
         config["containers"]["bcftools"]
     shell:
@@ -59,6 +61,8 @@ rule score_common_sites:
         vcf=temp(out_dir / "common_sites/qualified.vcf.gz"),
         ledger=out_dir / "qc/phasing_site_selection.tsv.gz",
         group_ledger=out_dir / "qc/phasing_reference_tests.tsv.gz",
+    group:
+        "common_sites"
     params:
         missing=config["params"]["snp_missing_pct"],
         hwe=config["params"]["snp_hwe"],
@@ -75,6 +79,8 @@ rule select_common_sites:
     output:
         vcf=temp(out_dir / "common_sites/cohort.vcf.gz"),
         index=temp(out_dir / "common_sites/cohort.vcf.gz.csi"),
+    group:
+        "common_sites"
     container:
         config["containers"]["bcftools"]
     shell:
@@ -106,6 +112,8 @@ rule haplotype_stats:
     output:
         tsv=out_dir / "qc/minimac4/chr{chr}.haplotype_stats.tsv.gz",
         header=out_dir / "qc/minimac4/chr{chr}.haplotype_stats.hdr",
+    group:
+        "haplotype_stats"
     params:
         minimum=max(2, int(config["params"].get("min_r2_arrays", 2))),
     script:
@@ -119,6 +127,8 @@ rule annotate_haplotype_stats:
         header=rules.haplotype_stats.output.header,
     output:
         vcf=temp(out_dir / "minimac_annotated/cohort_chr{chr}.vcf.gz"),
+    group:
+        "haplotype_stats"
     container:
         config["containers"]["bcftools_biocontainer"]
     shell:
