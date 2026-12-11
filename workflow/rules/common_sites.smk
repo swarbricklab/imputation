@@ -130,6 +130,6 @@ rule annotate_haplotype_stats:
         # A table column without a line in the header stays in the table and is
         # skipped ("-") when the VCF is annotated.
         columns=$(tabix -H "$tmp/stats.tsv.gz" | awk -F '\\t' -v hdr={input.header:q} 'BEGIN{{while ((getline line < hdr) > 0) if (split(line, f, /[=,]/) > 2 && f[1] == "##INFO") keep[f[3]]=1}} {{s="CHROM,POS,REF,ALT"; for (i=5; i<=NF; i++) s=s "," (($i in keep) ? "INFO/" $i : "-"); print s}}')
-        bcftools index -o "$tmp/model.csi" {input.vcf:q}
-        bcftools annotate -a "$tmp/stats.tsv.gz" -h {input.header:q} -c "$columns" {input.vcf:q}##idx##"$tmp/model.csi" -Oz -o {output.vcf:q}
+        # annotate reads the Minimac file in one pass: only the table needs an index.
+        bcftools annotate --threads $(({resources.threads} - 1)) -a "$tmp/stats.tsv.gz" -h {input.header:q} -c "$columns" {input.vcf:q} -Oz -o {output.vcf:q}
         """
