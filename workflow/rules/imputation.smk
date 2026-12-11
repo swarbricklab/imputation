@@ -112,8 +112,8 @@ rule eagle_prephasing:
         config["containers"]["eagle"]
     params:
         out_pfx=lambda w, output: pfx(output.vcf, ".vcf.gz"),
-    # conda:
-    #     "../envs/eagle.yaml"
+    # Container-only: the image holds Eagle's upstream release (containers/eagle),
+    # as bioconda's eagle2 build runs on one thread whatever --numThreads asks.
     shell:
         """
         eagle --vcfTarget={input.vcf} \

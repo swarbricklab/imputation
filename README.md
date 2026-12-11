@@ -176,7 +176,8 @@ Versions are pinned to those the upstream monolithic `.sif` shipped — see
 > [`ghcr.io/swarbricklab`](https://github.com/orgs/swarbricklab/packages) (built with
 > [absconda](https://github.com/swarbricklab/absconda)), selected via the `containers:` map in the config; run with
 > `--use-singularity` (the bundled `nci` profile already does). Minimac4 (no bioconda
-> package) is baked into its image; the reheader step uses
+> package) and Eagle (bioconda's build runs on one thread) are baked into their images
+> from the upstream releases (`containers/`); the reheader step uses
 > the public `quay.io/biocontainers/bcftools:1.21` image.
 
 ## Reference data and provenance
