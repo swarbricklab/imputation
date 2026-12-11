@@ -4,6 +4,8 @@ rule fingerprint_final_vcf:
         index=rules.exon_view.output.index,
     output:
         temp(record_home / ".final_vcf_facts.txt"),
+    group:
+        "final_vcf"
     container:
         config["containers"]["bcftools_biocontainer"]
     shell:
@@ -30,6 +32,8 @@ rule write_run_record:
         minimac=expand(rules.keep_minimac_info.output.info, ancestry=ancestry_subsets),
     output:
         record_home / "run.json",
+    group:
+        "final_vcf"
     params:
         mode="finish",
     script:

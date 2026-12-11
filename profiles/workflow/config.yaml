@@ -66,10 +66,11 @@ set-resources:
     mem: "1GB"
     runtime: 5
   split_by_chr:
-    mem: "2GB"
+    mem: "4GB"
     runtime: 5
   eagle_prephasing:
     threads: 8
+    mem: "4GB"
     runtime: 60
   minimac_imputation:
     threads: 5
@@ -115,6 +116,15 @@ set-resources:
     threads: 4
   wide_imputation_parent:
     mem: "32GB"
+  exon_view:
+    mem: "4GB"
+    runtime: 60
+  fingerprint_final_vcf:
+    mem: "4GB"
+    runtime: 10
+  write_run_record:
+    mem: "4GB"
+    runtime: 10
   # QC reports (rules/imputation_reports.smk). keep_minimac_info joins and
   # compresses one group's Minimac .info files (about 3.7 GB of text per group
   # for 22 chromosomes)
