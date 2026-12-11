@@ -108,12 +108,6 @@ set-resources:
     mem: "16GB"
     runtime: 60
     disk_mb: 1024
-  combine_vcfs_ancestry:
-    threads: 8
-    runtime: 90
-    mem: "16GB"
-  restore_vcf_header:
-    threads: 4
   wide_imputation_parent:
     mem: "32GB"
   exon_view:

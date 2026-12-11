@@ -109,7 +109,7 @@ hg38 VCF: on the imputed autosomes, X, Y and the mitochondrial chromosome. Such 
 `Provided_Ancestry`). This version takes the genotyping stage's VCF: `reheader_vcf` relabels
 sample IDs from `id_map`; `run_plink` builds a pgen with the genotyping stage's psam, whose
 `SEX` is APT's call (0 where APT made none) and whose `Provided_Ancestry` is `NONE`;
-`restore_vcf_header` renames samples back before the final output. With no provided ancestry,
+`wide_imputation_parent` renames samples back before the final output. With no provided ancestry,
 every sample registers an ancestry mismatch that the auto-`UPDATE` fills.
 
 **No pre-imputation MAF.** WG1 applies a per-ancestry MAF (from the interactive prompt).

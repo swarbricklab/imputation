@@ -24,8 +24,8 @@ rule exon_intervals:
 
 rule wide_imputation_parent:
     input:
-        modeled=rules.restore_vcf_header.output.reheadered,
-        model_index=rules.restore_vcf_header.output.idx,
+        modeled=expand(rules.annotate_haplotype_stats.output.vcf, chr=chromosomes),
+        id_map=config["deps"]["id_map"],
         chr2int=config["refs"]["chr2int"],
         script=Path(workflow.basedir) / "scripts/wide_parent.sh",
         measured=config["deps"]["input_vcf"],
@@ -56,9 +56,9 @@ rule wide_imputation_parent:
         ),
     shell:
         """
-        bash {input.script:q} {input.modeled:q} {input.measured:q} {input.measure_idx:q} {input.samples:q} {params.regions:q} \
+        bash {input.script:q} {input.id_map:q} {input.measured:q} {input.measure_idx:q} {input.samples:q} {params.regions:q} \
             {input.chr2int:q} {input.map:q} {input.exon:q} {input.exon_header:q} {input.provenance:q} \
-            {output.vcf:q} {output.index:q} {output.identity:q} {threads}
+            {output.vcf:q} {output.index:q} {output.identity:q} {threads} {input.modeled:q}
         """
 
 
