@@ -134,6 +134,7 @@ rule minimac_imputation:
     input:
         vcf=out_dir / "eagle_prephasing/{ancestry}_chr{chr}_phased.vcf.gz",
         impute_file=config["refs"]["impute"] + "/chr{chr}.m3vcf.gz",
+        script=Path(workflow.basedir) / "scripts/minimac_chunks.sh",
     output:
         vcf=temp(out_dir / "minimac_imputed/{ancestry}_chr{chr}.dose.vcf.gz"),
         info=temp(out_dir / "minimac_imputed/{ancestry}_chr{chr}.info"),
@@ -151,12 +152,7 @@ rule minimac_imputation:
         out_pfx=lambda w, output: pfx(output.vcf, ".dose.vcf.gz"),
     shell:
         """
-        {params.minimac4} --refHaps {input.impute_file} \
-            --haps {input.vcf} \
-            --prefix {params.out_pfx} \
-            --format {params.impute_format} \
-            --noPhoneHome \
-            --cpus {resources.threads} \
-            --ChunkLengthMb {params.chunk_length} \
-            >{log} 2>&1
+        bash {input.script:q} {params.minimac4:q} {input.impute_file:q} {input.vcf:q} {params.out_pfx:q} \
+            {params.impute_format:q} {params.chunk_length:q} {wildcards.chr:q} {resources.threads} \
+            >{log:q} 2>&1
         """
