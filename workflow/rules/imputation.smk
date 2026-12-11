@@ -87,6 +87,8 @@ rule split_by_chr:
         index=temp(out_dir / "split_by_chr/{ancestry}_chr_{chr}.vcf.gz.csi"),
     log:
         logs / "split_by_chr/split_{ancestry}_chr{chr}.log",
+    group:
+        "phasing"
     container:
         config["containers"]["bcftools"]
     # conda:
@@ -108,6 +110,8 @@ rule eagle_prephasing:
         vcf=temp(out_dir / "eagle_prephasing/{ancestry}_chr{chr}_phased.vcf.gz"),
     log:
         logs / "eagle/eagle_prephasing_{ancestry}_chr{chr}.log",
+    group:
+        "phasing"
     container:
         config["containers"]["eagle"]
     params:

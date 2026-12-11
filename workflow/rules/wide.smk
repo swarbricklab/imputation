@@ -73,6 +73,8 @@ rule exon_view:
     output:
         vcf=out_dir / "imputed_filtered.hg38.vcf.gz",
         index=out_dir / "imputed_filtered.hg38.vcf.gz.csi",
+    group:
+        "final_vcf"
     container:
         config["containers"]["bcftools_biocontainer"]
     threads: 4
