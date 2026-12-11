@@ -53,6 +53,16 @@ imputation_tables = joint_tables
 include: "rules/imputation_record.smk"
 
 
+# Seconds of Python on small tables: run in the Snakemake process, with no
+# cluster job and its queue wait.
+localrules:
+    phasing_populations,
+    measured_samples,
+    modeling_samples,
+    keep_imputation_reports,
+    cohort_phasing_outcomes,
+
+
 rule all:
     input:
         record=rules.write_run_record.output,
