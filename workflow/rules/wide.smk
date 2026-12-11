@@ -46,7 +46,7 @@ rule wide_imputation_parent:
         identity=out_dir / "qc/wide_output.tsv",
     container:
         config["containers"]["bcftools_biocontainer"]
-    threads: 8
+    threads: 16
     resources:
         # The PBS profile maps resources.threads to ncpus.
         threads=lambda wildcards, threads: threads,
