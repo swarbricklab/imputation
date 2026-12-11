@@ -1,7 +1,7 @@
 """wide_parent.sh and the exon view of rule exon_view on a few records.
 
-The model VCF holds samples B, A on integer chromosome names, as Minimac's
-output does after restore_vcf_header; the measured VCF holds A, B on chr
+The model, one VCF per chromosome, holds samples B, A on integer chromosome
+names, as the annotated Minimac files do; the measured VCF holds A, B on chr
 names. Each record below is one class the wide file and the view must
 handle (comments give the class).
 """
@@ -98,10 +98,20 @@ def run(*args):
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
-def build_wide(d, measured, model_text=MODEL, names=NAMES, threads=2, env=None):
-    model, raw = d / "model.vcf.gz", d / "raw.vcf.gz"
-    run("bcftools", "view", "-Oz", "-o", str(model), str(write(d / "m.vcf", model_text)))
-    run("bcftools", "index", str(model))
+def build_wide(d, measured, model_text=MODEL, names=NAMES, threads=2, env=None, id_map="A A\nB B\nC C"):
+    raw = d / "raw.vcf.gz"
+    # One model file per chromosome, each with the whole model header.
+    lines = model_text.splitlines()
+    header = [line for line in lines if line.startswith("#")]
+    by_chrom = {}
+    for line in lines:
+        if not line.startswith("#"):
+            by_chrom.setdefault(line.split(" ")[0], []).append(line)
+    models = []
+    for chrom, recs in by_chrom.items():
+        models.append(d / f"model_chr{chrom}.vcf.gz")
+        run("bcftools", "view", "-Oz", "-o", str(models[-1]), str(write(d / f"m{chrom}.vcf", "\n".join(header + recs))))
+    write(d / "id_map.tsv", id_map)
     run("bcftools", "view", "-Oz", "-o", str(raw), str(write(d / "r.vcf", measured)))
     run("bcftools", "index", "-t", str(raw))
     write(d / "expected.tsv", "sample_id a b modeled\nA x x true\nB x x true\nC x x false\n")
@@ -113,9 +123,9 @@ def build_wide(d, measured, model_text=MODEL, names=NAMES, threads=2, env=None):
     (d / "exon.hdr").write_text('##INFO=<ID=EXON,Number=1,Type=Integer,Description="Exon">\n')
     (d / "provenance.hdr").write_text("##imputation_run_id=test\n")
     out = d / "wide.vcf.gz"
-    inputs = [model, raw, f"{raw}.tbi", d / "expected.tsv", ",".join([f"chr{n}" for n in names] + ["chrM"])]
+    inputs = [d / "id_map.tsv", raw, f"{raw}.tbi", d / "expected.tsv", ",".join([f"chr{n}" for n in names] + ["chrM"])]
     inputs += [d / n for n in ("chr2int", "int2chr", "exons.bed.gz", "exon.hdr", "provenance.hdr")]
-    outputs = [out, d / "wide.vcf.gz.csi", d / "identity.tsv", threads]
+    outputs = [out, d / "wide.vcf.gz.csi", d / "identity.tsv", threads, *models]
     subprocess.run(["bash", str(SCRIPTS / "wide_parent.sh"), *map(str, inputs + outputs)], check=True, capture_output=True, env=env)
     return out
 
@@ -348,6 +358,17 @@ def test_pieces_per_contig_are_joined_in_the_order_of_one_pipe(wide, tmp_path):
     assert (recs[("chr4", 7, "A")]["imputed"], recs[("chr4", 7, "A")]["measured"]) == ("1", "0")
     assert {k: r for k, r in recs.items() if k[0] not in ("chr2", "chr3", "chr4")} == records(wide)
     assert run("bcftools", "index", "-n", str(out)).strip() == str(len(chroms))
+
+
+def test_samples_take_back_their_names_in_the_id_map(wide, tmp_path):
+    # The model names B as phasing did (B_x); the map names it back, keeps A and
+    # lists an array the model lacks.
+    renamed = MODEL.replace("FORMAT B A", "FORMAT B_x A")
+    assert build_wide(tmp_path, MEASURED, renamed, id_map="A A\nB B_x\nC C_x").read_bytes() == wide.read_bytes()
+    # Without B's row the model's samples differ from the modeled arrays: it stops.
+    (tmp_path / "no_row").mkdir()
+    with pytest.raises(subprocess.CalledProcessError):
+        build_wide(tmp_path / "no_row", MEASURED, renamed, id_map="A A\nC C_x")
 
 
 def test_a_failed_piece_fails_the_script(tmp_path):
