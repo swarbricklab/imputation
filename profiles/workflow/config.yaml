@@ -76,6 +76,8 @@ set-resources:
     threads: 3
     runtime: 90
     mem: "16GB"
+  wide_imputation_parent:
+    mem: "32GB"
   # QC reports (rules/imputation_reports.smk). keep_minimac_info joins and
   # compresses one group's Minimac .info files (about 3.7 GB of text per group
   # for 22 chromosomes)
