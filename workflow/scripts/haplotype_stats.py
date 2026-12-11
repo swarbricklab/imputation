@@ -12,9 +12,11 @@ R2 in every group, and the cohort tags repeat Minimac's R2 and AF.
 """
 import csv
 import gzip
+import io
 import itertools
 import json
 import math
+import multiprocessing
 import re
 
 import numpy as np
@@ -58,7 +60,7 @@ def cell_fields(record, n_samples):
     return fields[:2] + fields[3:5], calls, tokens
 
 
-def write_stats(vcf, group_file, manifest, output, header, minimum_arrays, model_samples=None):
+def write_stats(vcf, group_file, manifest, output, header, minimum_arrays, model_samples=None, workers=1):
     with open(group_file) as f:
         groups = {iid: labels.split(",") for iid, labels in csv.reader(f, delimiter="\t")}
     if model_samples is not None:
@@ -104,25 +106,49 @@ def write_stats(vcf, group_file, manifest, output, header, minimum_arrays, model
             tag("R2_" + name, "Float", f"Variance of HDS divided by p(1-p) {suffix}. Requires at least {minimum_arrays} complete arrays", False)
         writer = csv.writer(target, delimiter="\t", lineterminator="\n")
         writer.writerow(columns)
-        while records := list(itertools.islice(source, 256)):
-            parsed = [cell_fields(line, len(samples)) for line in records]
-            flat = np.fromstring(",".join(r[2] for r in parsed), sep=",")
-            if len(flat) != len(parsed) * len(samples) * 2:
-                raise ValueError("Expected two numeric HDS fields per autosomal genotype")
-            matrix = flat.reshape(len(parsed), len(samples), 2)
-            vectors = []
-            for cols in subsets.values():
-                vectors.extend(stats(matrix[:, cols, :], minimum_arrays))
-            for k, (key, calls, _) in enumerate(parsed):
-                alleles = [a for i in ref_cols for a in calls[i].replace("|", "/").split("/") if a != "."]
-                if not set(alleles) <= {"0", "1"}:
-                    raise ValueError("Expected biallelic GT in Minimac output")
-                ac, an = alleles.count("1"), len(alleles)
-                values = [v[k] for v in vectors]
-                writer.writerow(key + [ac, an, f"{ac / an:.7g}" if an else "."] +
-                                [f"{v:.7g}" if math.isfinite(v) else "." for v in values])
+        batches = iter(lambda: list(itertools.islice(source, 256)), [])
+        setup = (len(samples), ref_cols, list(subsets.values()), minimum_arrays)
+        if workers > 1:
+            # imap returns the workers' rows in input order, so the table does not
+            # depend on the number of workers.
+            with multiprocessing.get_context("fork").Pool(workers, set_batch, setup) as pool:
+                for rows in pool.imap(batch_rows, batches):
+                    target.write(rows)
+        else:
+            set_batch(*setup)
+            for rows in map(batch_rows, batches):
+                target.write(rows)
+
+
+def set_batch(n_samples, ref_cols, subsets, minimum_arrays):
+    global batch
+    batch = n_samples, ref_cols, subsets, minimum_arrays
+
+
+def batch_rows(records):
+    n_samples, ref_cols, subsets, minimum_arrays = batch
+    text = io.StringIO()
+    writer = csv.writer(text, delimiter="\t", lineterminator="\n")
+    parsed = [cell_fields(line, n_samples) for line in records]
+    flat = np.fromstring(",".join(r[2] for r in parsed), sep=",")
+    if len(flat) != len(parsed) * n_samples * 2:
+        raise ValueError("Expected two numeric HDS fields per autosomal genotype")
+    matrix = flat.reshape(len(parsed), n_samples, 2)
+    vectors = []
+    for cols in subsets:
+        vectors.extend(stats(matrix[:, cols, :], minimum_arrays))
+    for k, (key, calls, _) in enumerate(parsed):
+        alleles = [a for i in ref_cols for a in calls[i].replace("|", "/").split("/") if a != "."]
+        if not set(alleles) <= {"0", "1"}:
+            raise ValueError("Expected biallelic GT in Minimac output")
+        ac, an = alleles.count("1"), len(alleles)
+        values = [v[k] for v in vectors]
+        writer.writerow(key + [ac, an, f"{ac / an:.7g}" if an else "."] +
+                        [f"{v:.7g}" if math.isfinite(v) else "." for v in values])
+    return text.getvalue()
 
 
 if __name__ == "__main__":
     write_stats(snakemake.input.vcf, snakemake.input.groups, snakemake.input.manifest,
-                snakemake.output.tsv, snakemake.output.header, snakemake.params.minimum, snakemake.input.model_samples)
+                snakemake.output.tsv, snakemake.output.header, snakemake.params.minimum, snakemake.input.model_samples,
+                int(snakemake.resources.threads))
