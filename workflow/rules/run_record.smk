@@ -131,7 +131,7 @@ probe_tools = {
     "bcftools": ["bcftools", "bgzip"],
     "het": ["Rscript", "vcftools"],
     "eagle": ["eagle"],
-    "minimac4": ["minimac4"],
+    "minimac4": ["minimac4", "bgzip"],
 }
 local_images = {
     role: parse_uri(config["containers"][role]).uri_path

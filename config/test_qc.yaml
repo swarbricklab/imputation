@@ -9,7 +9,7 @@ containers:
   r:                   docker://ghcr.io/swarbricklab/imputation-r:20260928
   plink_bcftools:      docker://ghcr.io/swarbricklab/imputation-plink-bcftools:2.00a3.7
   genotypeharmonizer:  docker://ghcr.io/swarbricklab/imputation-genotypeharmonizer:1.4.23
-  minimac4:            docker://ghcr.io/swarbricklab/imputation-minimac4:1.0.2
+  minimac4:            docker://ghcr.io/swarbricklab/imputation-minimac4:1.0.2-tabix
   bcftools_biocontainer: docker://quay.io/biocontainers/bcftools:1.21--h8b25389_0
 
 deps:

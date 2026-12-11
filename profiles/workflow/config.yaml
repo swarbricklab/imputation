@@ -72,9 +72,13 @@ set-resources:
     threads: 8
     mem: "4GB"
     runtime: 60
+  # chr1 and chr2 have six chunks at a chunk length of 40 Mb: 12 CPUs run them
+  # at once, 2 CPUs each. chr1 peaked at 20.5 GB with 360 arrays; Minimac
+  # imputes 200 arrays at a time (--vcfBuffer), so the peak should not grow
+  # with more arrays.
   minimac_imputation:
-    threads: 5
-    mem: "8GB"
+    threads: 12
+    mem: "32GB"
     runtime: 80
   # Each group (group: in the rules) runs as one cluster job. It asks the
   # runtimes of members that run in turn added up, and the largest threads and
