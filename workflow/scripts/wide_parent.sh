@@ -50,10 +50,17 @@ bcftools view --no-version -h "$tmp/raw.bcf" >"$tmp/raw.header"
 # of its matching probes carries it, and otherwise lists only the unflagged
 # probes. Without the flag nothing changes.
 columns=INFO/MEASURED,INFO/MEASURED_PROBE,FORMAT/MGT
-otv=0 otv_field=
+otv=0 flag_fields=
 if grep -q '^##INFO=<ID=OTV_RECALLED,' "$tmp/raw.header"; then
-    otv=1 otv_field='\t%INFO/OTV_RECALLED'
+    otv=1 flag_fields='\t%INFO/OTV_RECALLED'
     columns=$columns,INFO/OTV_RECALLED
+fi
+# Genotyping also flags the probe sets at positions where the array tests more
+# than one alternate allele. A modeled record one of them measures gets the flag.
+multi=0
+if grep -q '^##INFO=<ID=MULTIALLELIC,' "$tmp/raw.header"; then
+    multi=1 flag_fields+='\t%INFO/MULTIALLELIC'
+    columns=$columns,INFO/MULTIALLELIC
 fi
 # Genotyping writes each call's quality as FORMAT/GQ. Where it does, the
 # quality travels with the call in MGT as MGQ, one value per probe. A measured
@@ -89,7 +96,7 @@ wide_piece() {
     # This small annotation contains all raw measurements per exact ordered
     # allele, including multiple probes, discordant GTs, and missing GTs.
     {
-        awk -v gq="$gq" '/^##fileformat=|^##contig=|^##INFO=<ID=OTV_RECALLED,/{print}
+        awk -v gq="$gq" '/^##fileformat=|^##contig=|^##INFO=<ID=(OTV_RECALLED|MULTIALLELIC),/{print}
                 /^#CHROM/ {
                     print "##INFO=<ID=MEASURED,Number=0,Type=Flag,Description=\"Exact allele present in the measured genotype VCF\">"
                     print "##INFO=<ID=MEASURED_PROBE,Number=.,Type=String,Description=\"Producer probe IDs in MGT order\">"
@@ -97,8 +104,8 @@ wide_piece() {
                     if (gq) print "##FORMAT=<ID=MGQ,Number=.,Type=Integer,Description=\"Producer genotype quality (FORMAT/GQ) of each MGT call, in MEASURED_PROBE order\">"
                     print
                 }' "$tmp/raw.header"
-        bcftools query -f '%CHROM\t%POS\t%ID\t%REF\t%ALT'"$otv_field"'[\t'"$sample_field"']\n' "$d/raw.bcf" |
-            awk -v otv="$otv" -v gq="$gq" -f "$(dirname "$0")/measured_genotypes.awk"
+        bcftools query -f '%CHROM\t%POS\t%ID\t%REF\t%ALT'"$flag_fields"'[\t'"$sample_field"']\n' "$d/raw.bcf" |
+            awk -v otv="$otv" -v multi="$multi" -v gq="$gq" -f "$(dirname "$0")/measured_genotypes.awk"
     } | bcftools view --no-version -Ob -o "$d/measured_annotation.bcf"
     bcftools index "$d/measured_annotation.bcf"
 
