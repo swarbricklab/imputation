@@ -301,6 +301,27 @@ def test_no_quality_tag_without_quality_in_the_measured_file(wide):
     assert "ID=MGQ," not in header and "ID=GQ," not in header
 
 
+@pytest.mark.parametrize("otv", [False, True])
+def test_the_multiallelic_flag_travels_with_the_probe(wide, tmp_path, otv):
+    # Flagged: the typed record's probe, one at an allele the model lacks, and both
+    # probes at one allele, with and without the recall's flag in the file.
+    info = '##INFO=<ID=MULTIALLELIC,Number=0,Type=Flag,Description="Several alternate alleles">\n'
+    if otv:
+        info += '##INFO=<ID=OTV_RECALLED,Number=0,Type=Flag,Description="Recalled">\n'
+    measured = MEASURED.replace(GT, info + GT)
+    for probe in ("p_typed A T", "p_auto_only A C", "p_first A G", "p_second A G"):
+        measured = measured.replace(f"{probe} . PASS .", f"{probe} . PASS MULTIALLELIC")
+    if otv:
+        measured = measured.replace("p_withheld C T . PASS .", "p_withheld C T . PASS OTV_RECALLED")
+    out = build_wide(tmp_path, measured)
+    flagged = run("bcftools", "query", "-i", "MULTIALLELIC=1", "-f", "%CHROM:%POS:%ALT\n", str(out))
+    assert flagged.split() == ["chr1:5:T", "chr1:9:G", "chr1:10:C"]
+    if otv:
+        recalled = run("bcftools", "query", "-i", "OTV_RECALLED=1", "-f", "%POS\n", str(out))
+        assert recalled.split() == ["8"]
+    assert records(out) == records(wide)
+
+
 def test_the_guides_floor_on_quality_sets_only_probe_led_calls_missing(wide_with_quality, tmp_path):
     plugins = subprocess.run(["bcftools", "plugin", "-l"], capture_output=True, text=True).stdout
     if "setGT" not in plugins:
