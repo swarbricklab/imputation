@@ -94,12 +94,13 @@ Reading it:
 - **`MAF` separates little.** Rare imputed records are worse at the same `R2`
   and hold almost none of the sites that cells are read at.
 - **`MULTIALLELIC` marks records that cannot show every donor's base.** 38 of
-  the 43 wrong genotypes in that row are donors who carry the base the record
+  the 43 wrong genotypes in that row are donors who carry a base the record
   does not name, 37 of them at one SNP, chr5:134601688. The probe set there
-  tests G and C, the common variant is G>T, and donors with a T are called G/C
-  at the top quality (`MGQ` 50). `ER2` is 0.002, so it shows the fault too. The
-  imputed G>T record beside it has `R2` 0.93. Away from such donors these
-  records are as accurate as the other typed ones (0.20 against 0.28 per cent).
+  tests G and C, and these donors carry a T. The probe calls a C in 36 of the
+  37 (`MGT`). The model's `GT` keeps that C in 8 and is 0/0 in the rest, which
+  means "no C", not G/G. The imputed G>T record beside it is right in 35. `ER2`
+  shows the fault too (0.002). Away from such donors these records are as
+  accurate as the other typed ones (0.20 against 0.28 per cent).
 - **`EXON` does not separate accuracy.** Sites outside exons are as accurate at
   the same `R2`, and they are most of the sites that cells are read at.
 
