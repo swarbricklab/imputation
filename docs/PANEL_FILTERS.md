@@ -37,7 +37,7 @@ again before carrying a number to another.
 | `MGQ` | FORMAT | The quality of the probe's call in `MGT`: the genotyping module's `GQ`, the Phred scale of its caller's confidence, capped at 50. A larger value is a surer call. One value per probe set, in `MEASURED_PROBE` order, and missing where the probe made no call. The tag is there when the genotyping run writes `GQ`. A measured-only record carries the same value as `GQ`, the quality of its `GT` |
 | `MEASURED_ONLY` | INFO flag | The phasing reference has no such record. `GT` is the probe's call, and there is no `R2`, `DS` or `GP` |
 | `OTV_RECALLED` | INFO flag | The genotyping module recovered the probe set by recalling an off-target-variant candidate. On a modeled record it is set only when every probe set that measures the alleles was recovered so; an ordinary probe set at the same alleles is used in its place |
-| `MULTIALLELIC` | INFO flag | The array tests more than one alternate allele at the position, each with its own probe set, and this record's probe set measures one of them. A donor who carries another one is not called correctly at the record. The genotyping module sets the flag ([genotyping #71](https://github.com/swarbricklab/genotyping/pull/71)). An imputed record that no probe measures never has it |
+| `MULTIALLELIC` | INFO flag | The array tests more than one alternate allele at the position, each with its own probe set, and this record's probe set measures one of them. A donor who carries another one is not called correctly at the record. The genotyping module sets the flag ([genotyping #71](https://github.com/swarbricklab/genotyping/pull/71)). An imputed record that no probe measures never has it. The tag is in the header only when the genotyping VCF has it |
 | `R2`, `MAF` | INFO | Minimac's estimated accuracy and minor allele frequency over all arrays of the run |
 | `ER2` | INFO | Typed records only. Minimac's leave-one-out estimate: how well the model predicts the probe's calls when the probe is hidden |
 | `GP`, `DS` | FORMAT | The model's genotype probabilities and dosage for one array |
@@ -69,6 +69,7 @@ again before carrying a number to another.
 | Typed, `ER2` under 0.5 (exon view) | not counted | 2.07 (1.89) |
 | Typed, the probe's call in `MGT` in place of `GT` (exon view) | not counted | 0.16 |
 | Typed, genotypes with no probe call, filled in by phasing (exon view) | not counted | 8.5 |
+| Typed, `MULTIALLELIC` (exon view, 92 records) | not counted | 1.69 |
 | A probe's call, genome-wide | not counted | 0.32 (0.36) |
 | A probe's call with `MGQ` 20 or more, genome-wide | 99.2 per cent of those calls | 0.26 (0.28) |
 | A probe's call with `MGQ` 30 or more, genome-wide | 97.2 per cent of those calls | 0.23 (0.24) |
@@ -92,6 +93,10 @@ Reading it:
   call (see the next section).
 - **`MAF` separates little.** Rare imputed records are worse at the same `R2`
   and hold almost none of the sites that cells are read at.
+- **`MULTIALLELIC` marks an error the other fields miss.** 38 of the 43 wrong
+  genotypes in that row are donors who carry the base the record does not
+  name, 37 of them at one SNP. Elsewhere these records are as accurate as the
+  other typed ones (0.20 against 0.28 per cent).
 - **`EXON` does not separate accuracy.** Sites outside exons are as accurate at
   the same `R2`, and they are most of the sites that cells are read at.
 
